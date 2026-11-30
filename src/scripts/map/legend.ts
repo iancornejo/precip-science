@@ -14,7 +14,14 @@ function tick(v: number): string {
   return formatNumber(v, 1);
 }
 
-export function legendHtml(title: string, p: Palette, choices: { id: string; label: string }[]): string {
+const INFO_SVG = '<svg class="map-info-icon" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="8" cy="8" r="6.6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 7.2v4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="8" cy="4.9" r="0.95" fill="currentColor"/></svg>';
+
+/** The (i) link to a layer's product page (wishlist item 1, Nov 30). */
+export function infoLink(href: string, what: string): string {
+  return `<a class="map-info" href="${href}" title="About ${esc(what)}" aria-label="About ${esc(what)}">${INFO_SVG}</a>`;
+}
+
+export function legendHtml(title: string, p: Palette, choices: { id: string; label: string }[], page?: string): string {
   const L = p.legend;
   let body: string;
   if (L.kind === "binned") {
@@ -54,6 +61,7 @@ export function legendHtml(title: string, p: Palette, choices: { id: string; lab
         .map((c) => `<button type="button" role="radio" class="map-pal-btn" data-pal="${c.id}" aria-checked="${c.id === p.id}">${esc(c.label)}</button>`)
         .join("")}</span>`
     : "";
-  return `<div class="map-legend-head"><p class="map-legend-title">${esc(title)}${units}</p>${swap}</div>${body}
+  const info = page ? infoLink(page, title) : "";
+  return `<div class="map-legend-head"><p class="map-legend-title">${esc(title)}${units}${info}</p>${swap}</div>${body}
     <p class="map-legend-foot"><span class="swatch swatch-nocov"></span>No radar coverage</p>`;
 }

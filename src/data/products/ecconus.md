@@ -56,6 +56,14 @@ EcConus runs ECCO over the contiguous United States (CONUS) in near real time, s
 - EccoPy's 2D mode measures reflectivity texture within 7 km of each pixel, turns it into convectivity, and classifies the echo.
 - Every frame carries a product version (v0.x), with the EccoPy version and parameters written into it.
 
+## The raw MRMS layers
+
+The map also shows three of MRMS's own fields, turned into map tiles here but otherwise as MRMS publishes them:
+
+- **Reflectivity:** composite reflectivity, the strongest echo in each column of MRMS's quality-controlled 3D mosaic. It's the field ECCO reads.
+- **Precip rate:** MRMS's radar-based precipitation rate at the ground, in mm/h, every 2 minutes.
+- **Precip type:** the kind of precipitation MRMS assigns at the ground: stratiform, convective or tropical rain, snow, or rain with hail.
+
 ## Where it stands
 
 EcConus 2D is live: the [map](/map/) shows echo type and convectivity for the last 48 hours, next to the raw MRMS composite, rain rate and precipitation type. It updates every 2 minutes, a few minutes behind real time. A 3D version, with echo types at every height (stratiform low, mid and high; convective elevated, shallow, mid and deep), comes later, once EccoPy 3D can handle the full MRMS volume within this project's computing budget.

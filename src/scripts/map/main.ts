@@ -515,7 +515,7 @@ function scheduleSummary() {
 }
 
 function renderLegend() {
-  ui.legend.innerHTML = legendHtml(LAYERS[state.layer].title, pal(state.layer), paletteChoices(state.layer))
+  ui.legend.innerHTML = legendHtml(LAYERS[state.layer].title, pal(state.layer), paletteChoices(state.layer), LAYERS[state.layer].page)
     + (radars?.legendHtml() ?? "");
 }
 

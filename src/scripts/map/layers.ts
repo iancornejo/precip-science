@@ -12,16 +12,17 @@ export const MISSING = 254;
 export interface LayerInfo {
   label: string;          // menu and panel label
   title: string;          // legend title
+  page: string;           // its product page, linked by the (i) beside the legend title
   group: "EcConus 2D" | "MRMS";
   key: string;            // keyboard shortcut
 }
 
 export const LAYERS: Record<LayerId, LayerInfo> = {
-  echo_type: { label: "Echo type", title: "Echo type (ECCO)", group: "EcConus 2D", key: "1" },
-  convectivity: { label: "Convectivity", title: "Convectivity (ECCO)", group: "EcConus 2D", key: "2" },
-  composite: { label: "Reflectivity", title: "Composite reflectivity", group: "MRMS", key: "3" },
-  precip_rate: { label: "Precip rate", title: "Precipitation rate", group: "MRMS", key: "4" },
-  precip_flag: { label: "Precip type", title: "Precipitation type", group: "MRMS", key: "5" },
+  echo_type: { label: "Echo type", title: "Echo type (ECCO)", page: "/products/ecconus/", group: "EcConus 2D", key: "1" },
+  convectivity: { label: "Convectivity", title: "Convectivity (ECCO)", page: "/products/ecconus/", group: "EcConus 2D", key: "2" },
+  composite: { label: "Reflectivity", title: "Composite reflectivity", page: "/products/ecconus/#the-raw-mrms-layers", group: "MRMS", key: "3" },
+  precip_rate: { label: "Precip rate", title: "Precipitation rate", page: "/products/ecconus/#the-raw-mrms-layers", group: "MRMS", key: "4" },
+  precip_flag: { label: "Precip type", title: "Precipitation type", page: "/products/ecconus/#the-raw-mrms-layers", group: "MRMS", key: "5" },
 };
 
 /** Layers that share the composite's times (one frame per MRMS composite). */

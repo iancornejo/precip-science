@@ -353,3 +353,24 @@ a.map-btn { text-decoration: none; }
   .mapapp:has(.map-extras[data-open="true"]) .map-top { z-index: 4; }   /* above a pinned point's panel */
 }
 @media (prefers-reduced-motion: reduce) { .map-extras-btn svg { transition: none; } }
+
+/* ---------- (i) links to the product pages (wishlist item 1, Nov 30) ---------- */
+.map-info {
+  display: inline-flex; align-items: center; justify-content: center; vertical-align: -3px;
+  width: 24px; height: 24px; margin: -4px 0 -4px 4px; color: var(--color-link); text-decoration: none;
+}
+.map-info:hover { color: var(--color-accent); }
+.map-info:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 0; }
+.map-layers legend .map-info { width: 20px; height: 20px; margin: -3px 0 -3px 2px; vertical-align: -5px; }
+.map-layers legend .map-info-icon { width: 13px; height: 13px; }
+@media (max-width: 720px) {
+  .map-legend-title .map-info { width: 32px; height: 32px; margin: -8px -4px -8px 0; }   /* a bigger target on phones */
+  /* the compact header fits a 390 px screen: narrower gutters and gaps (it overflowed by about 24 px) */
+  .header-compact.container { padding-inline: var(--space-3); }
+  .header-compact .site-header ul { column-gap: var(--space-3); }
+  .map-layers legend .map-info { display: none; }        /* the group headings are hidden in the chip bar */
+}
+@media (max-width: 370px) {
+  .header-compact .site-header { column-gap: var(--space-2); }
+  .header-compact .site-header ul { column-gap: var(--space-2); }
+}

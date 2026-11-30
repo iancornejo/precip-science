@@ -15,10 +15,12 @@ const config = {
   windows: MAP.windows.map((w) => ({ hours: w.hours, step: w.step_minutes })),
   staleMin: MAP.stale_after_minutes,
 };
+// page: where each group's (i) leads (wishlist item 1, Nov 30); the legend title has one for the layer on screen.
 const groups = [
-  { name: "EcConus 2D", layers: [{ id: "echo_type", label: "Echo type" }, { id: "convectivity", label: "Convectivity" }] },
-  { name: "MRMS", layers: [{ id: "composite", label: "Reflectivity" }, { id: "precip_rate", label: "Precip rate" }, { id: "precip_flag", label: "Precip type" }] },
+  { name: "EcConus 2D", page: "/products/ecconus/", layers: [{ id: "echo_type", label: "Echo type" }, { id: "convectivity", label: "Convectivity" }] },
+  { name: "MRMS", page: "/products/ecconus/#the-raw-mrms-layers", layers: [{ id: "composite", label: "Reflectivity" }, { id: "precip_rate", label: "Precip rate" }, { id: "precip_flag", label: "Precip type" }] },
 ];
+const INFO = `<svg class="map-info-icon" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="8" cy="8" r="6.6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 7.2v4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="8" cy="4.9" r="0.95" fill="currentColor"/></svg>`;
 const icon = {
   play: `<svg class="i-play" width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M5 3.5v11l9-5.5z" fill="currentColor"/></svg><svg class="i-pause" width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M4.5 3.5h3v11h-3zM10.5 3.5h3v11h-3z" fill="currentColor"/></svg>`,
   prev: `<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M4 3.5h2v11H4zM15 3.5v11L7 9z" fill="currentColor"/></svg>`,
@@ -39,7 +41,7 @@ const icon = {
       <form id="map-layers" class="map-card map-layers" aria-label="Map layer">
         {groups.map((g) => (
           <fieldset>
-            <legend>{g.name}</legend>
+            <legend>{g.name}<a class="map-info" href={g.page} title={`About ${g.name}`} aria-label={`About ${g.name}`} set:html={INFO} /></legend>
             {g.layers.map((l) => (
               <label class="map-choice"><input type="radio" name="layer" value={l.id} /><span>{l.label}</span></label>
             ))}
