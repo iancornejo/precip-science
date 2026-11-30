@@ -1,15 +1,19 @@
-// Radar sites (S09): the WSR-88Ds behind MRMS, marked by the NWS's own status report.
+// Radar sites (S09): the radars behind MRMS, with each network's own status.
 //
-// The pipeline (pipeline repo, live/ops.py) reads the NWS API every 10 minutes and writes
-// live/radars.json to R2: each site up, late (Level II last received 10 min ago or more, or a
-// latency of 5 min or more), down (no Level II for 30 min, or the radar reports itself
-// inoperable, shut down or disconnected) or unknown (no report). This layer only reads that
-// file; it never calls api.weather.gov itself. The marks and types are in radarmarks.ts, shared
-// with the status page.
+// The pipeline (pipeline repo, live/ops.py) writes live/radars.json to R2 every 10 minutes:
+// - the WSR-88Ds from the NWS API: up, late (Level II last received 10 min ago or more, or a
+//   latency of 5 min or more), down (no Level II for 30 min, or the radar reports itself
+//   inoperable, shut down or disconnected) or unknown (no report);
+// - since Nov 30, Canada's radars from Environment and Climate Change Canada's feed of new radar
+//   images: up, late (no new image for 20 min) or down (none for 30 min).
+// This layer only reads that file; it never calls either source itself. The marks and types are
+// in radarmarks.ts, shared with the status page.
 import * as maplibregl from "maplibre-gl";
 import type { FeatureCollection, Point } from "geojson";
 
-import { C, esc, markSvg, STATUSES, STATUS_TEXT, type RadarDoc, type Site, type SiteStatus } from "./radarmarks";
+import {
+  C, ECCC, esc, markSvg, networkOf, STATUSES, STATUS_TEXT, type RadarDoc, type Site, type SiteStatus,
+} from "./radarmarks";
 import { ago, localClock } from "./timefmt";
 
 export type { RadarDoc, Site, SiteStatus };
@@ -64,6 +68,7 @@ export class RadarSites {
   private timer: ReturnType<typeof setInterval> | null = null;
   private popup: maplibregl.Popup | null = null;
   private popupPinned = false;
+  private hoverId: unknown = null;          // the site whose details are open on hover
 
   constructor(private map: maplibregl.Map, private url: string, private onChange: () => void) {}
 
@@ -99,10 +104,12 @@ export class RadarSites {
       paint: { "text-color": "#2E241D", "text-halo-color": C.paper, "text-halo-width": 1.4 },
     });
     const canvas = this.map.getCanvas();
-    this.map.on("mouseenter", SITES_LAYER, (e) => {
-      canvas.style.cursor = "pointer";
+    this.map.on("mouseenter", SITES_LAYER, () => { canvas.style.cursor = "pointer"; });
+    // mousemove, not just mouseenter: sliding from one site straight onto a neighbour (they touch
+    // when zoomed out) changes the details without leaving the layer
+    this.map.on("mousemove", SITES_LAYER, (e) => {
       const f = e.features?.[0];
-      if (f && !this.popupPinned) this.showPopup(f.properties as Record<string, unknown>, false);
+      if (f && !this.popupPinned && f.properties?.id !== this.hoverId) this.showPopup(f.properties as Record<string, unknown>, false);
     });
     this.map.on("mouseleave", SITES_LAYER, () => {
       canvas.style.cursor = "";
@@ -174,26 +181,49 @@ export class RadarSites {
 
   private showPopup(p: Record<string, unknown>, pinned: boolean) {
     this.closePopup();
-    const s = p as unknown as Site;
+    // the site as the file has it (a rendered feature's nested properties come back as strings)
+    const s = this.doc?.sites.find((x) => x.id === p.id) ?? (p as unknown as Site);
     const status = (STATUSES.includes(s.status) ? s.status : "unknown") as SiteStatus;
     const num = (v: unknown) => (typeof v === "number" ? v : v == null || v === "null" ? null : Number(v));
     const latency = num(s.latency_s);
     const last = s.last_utc && s.last_utc !== "null" ? Date.parse(s.last_utc) : NaN;
     const str = (v: unknown) => (v == null || v === "null" || v === "" ? null : String(v));
-    const rda = [str(s.rda), str(s.operability)?.replace(/^RDA - /, ""), str(s.mode)].filter(Boolean).join(" · ");
+    const net = networkOf(s);
+    const asOf = (n: "NWS" | "ECCC") => Date.parse(this.doc?.networks?.[n]?.updated ?? this.doc?.updated ?? "");
     // each phrase stays on one line; lines break only between phrases
     const ph = (...parts: (string | null | false)[]) =>
       parts.filter(Boolean).map((x) => `<span class="map-radar-ph">${x}</span>`).join("<span class=\"map-radar-sep\"> · </span>");
-    const lines = [
-      `<p class="map-radar-pop-head"><strong>${esc(String(s.id))}</strong>${str(s.name) ? ` ${esc(String(s.name))}` : ""}</p>`,
-      `<p>${ph(`${markSvg(status)} ${STATUS_TEXT[status]}`,
-        latency !== null && Number.isFinite(latency) && `latency ${Math.round(latency)} s`)}</p>`,
-      Number.isFinite(last) || str(s.vcp)
-        ? `<p>${ph(Number.isFinite(last) && `Level II ${ago(last)}`, str(s.vcp) && `VCP ${esc(String(s.vcp))}`)}</p>` : "",
-      rda ? `<p class="muted">${ph(`RDA: ${esc(rda)}`)}</p>` : "",
-      str(s.alarm) && str(s.alarm) !== "No Alarms" ? `<p class="muted">${ph(`Alarms: ${esc(String(s.alarm))}`)}</p>` : "",
-      this.doc ? `<p class="muted">${ph(`NWS report, ${localClock(Date.parse(this.doc.updated))}`)}</p>` : "",
-    ].join("");
+    const head = `<p class="map-radar-pop-head"><strong>${esc(String(s.id))}</strong>${str(s.name) ? ` ${esc(String(s.name))}` : ""}`
+      + `${net === "ECCC" && str(s.province) ? `, ${esc(String(s.province))}` : ""}</p>`;
+    let lines: string;
+    if (net === "ECCC") {
+      const n = s.notice;
+      const notice = n && str(n.reason)
+        ? ph(`ECCC lists it: ${esc(String(n.reason))}`, str(n.since) && `since ${esc(String(n.since))}`,
+          str(n.until) && `expected back: ${esc(String(n.until))}`) : "";
+      const t = asOf("ECCC");
+      lines = [
+        head,
+        `<p>${ph(`${markSvg(status)} ${STATUS_TEXT[status]}`)}</p>`,
+        `<p>${ph(Number.isFinite(last) ? `Newest image ${ago(last)}` : "No image seen yet")}</p>`,
+        notice ? `<p class="muted">${notice}</p>` : "",
+        // plain wrapping here: the name is too long for one unbroken phrase
+        `<p class="muted">${esc(ECCC.name)} radar feed${Number.isFinite(t) ? `, ${localClock(t)}` : ""}</p>`,
+      ].join("");
+    } else {
+      const rda = [str(s.rda), str(s.operability)?.replace(/^RDA - /, ""), str(s.mode)].filter(Boolean).join(" · ");
+      const t = asOf("NWS");
+      lines = [
+        head,
+        `<p>${ph(`${markSvg(status)} ${STATUS_TEXT[status]}`,
+          latency !== null && Number.isFinite(latency) && `latency ${Math.round(latency)} s`)}</p>`,
+        Number.isFinite(last) || str(s.vcp)
+          ? `<p>${ph(Number.isFinite(last) && `Level II ${ago(last)}`, str(s.vcp) && `VCP ${esc(String(s.vcp))}`)}</p>` : "",
+        rda ? `<p class="muted">${ph(`RDA: ${esc(rda)}`)}</p>` : "",
+        str(s.alarm) && str(s.alarm) !== "No Alarms" ? `<p class="muted">${ph(`Alarms: ${esc(String(s.alarm))}`)}</p>` : "",
+        Number.isFinite(t) ? `<p class="muted">${ph(`NWS report, ${localClock(t)}`)}</p>` : "",
+      ].join("");
+    }
     this.popup = new maplibregl.Popup({
       closeButton: pinned, closeOnClick: false, className: "map-radar-pop", offset: 10, maxWidth: "260px",
       focusAfterOpen: false,
@@ -202,6 +232,7 @@ export class RadarSites {
       .setHTML(lines)
       .addTo(this.map);
     this.popupPinned = pinned;
+    this.hoverId = pinned ? null : s.id;
     if (pinned) this.popup.on("close", () => { this.popupPinned = false; this.popup = null; });
   }
 
@@ -209,6 +240,7 @@ export class RadarSites {
     const p = this.popup;
     this.popup = null;
     this.popupPinned = false;
+    this.hoverId = null;
     p?.remove();
   }
 
@@ -222,12 +254,21 @@ export class RadarSites {
       .filter(({ s, n }) => n > 0 || s !== "unknown");
     const t = Date.parse(this.doc.updated);
     const old = now - t > STALE_MS;
+    const who = this.hasCanada() ? `NWS · <abbr title="${esc(ECCC.name)}">ECCC</abbr>` : "NWS";
     return `<p class="map-radar-key"><span class="map-radar-key-title">Radars</span>${counts
-      .map(({ s, n }) => `<span class="map-radar-count">${markSvg(s)}${n} ${LEGEND_WORD[s]}</span>`).join("")}<span class="muted">NWS, ${localClock(t)}${old ? " (old)" : ""}</span></p>`;
+      .map(({ s, n }) => `<span class="map-radar-count">${markSvg(s)}${n} ${LEGEND_WORD[s]}</span>`).join("")}<span class="muted">${who}, ${localClock(t)}${old ? " (old)" : ""}</span></p>`;
   }
 
-  /** For saved images: a credit line while the layer is on. */
-  credit(): string | null {
-    return this.on ? "Radar sites: NWS" : null;
+  private hasCanada(): boolean {
+    return !!this.doc?.sites.some((s) => networkOf(s) === "ECCC");
+  }
+
+  /** For saved images: credit phrases while the layer is on. ECCC's licence asks that its data be
+   *  credited to Environment and Climate Change Canada, by name. (On the map itself, a Canadian
+   *  site's details name ECCC, and the About dialog has the full credit; the credit line under the
+   *  map stays short.) */
+  credits(): string[] {
+    if (!this.on) return [];
+    return ["Radar sites: NWS", ...(this.hasCanada() ? [`Canadian radar sites: ${ECCC.name}`] : [])];
   }
 }

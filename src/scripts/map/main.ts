@@ -119,7 +119,7 @@ maplibregl.addProtocol("frame", frameTile);
 let map: maplibregl.Map;
 let base: Basemap;
 let labelLayers: string[] = [];
-let radars: RadarSites | null = null;      // the WSR-88D sites (S09), added once the map has loaded
+let radars: RadarSites | null = null;      // the radar sites, US and Canadian (S09), added once the map has loaded
 
 function setLabels(on: boolean) {
   state.labels = on;
@@ -872,7 +872,7 @@ function exportScene(t: number, point: PointInfo | null): Scene {
     // lines break only between phrases (the spaces inside each phrase don't break)
     notes: [
       ["Experimental and unofficial.", "Not a forecast or warning."].map(nbsp).join(" "),
-      ["Radar: NOAA MRMS, not endorsed by NOAA", ...(radars?.credit() ? [radars.credit()!] : []), basemapNote,
+      ["Radar: NOAA MRMS, not endorsed by NOAA", ...(radars?.credits() ?? []), basemapNote,
         ...(state.terrain ? ["Terrain: Mapzen"] : [])].map(nbsp).join(" · "),
     ],
     point,

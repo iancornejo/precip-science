@@ -1,6 +1,6 @@
 // The status page (/status/, S09): live/status.json and live/radars.json, refreshed every minute.
 import { LAYERS, LAYER_ORDER, type LayerId } from "./map/layers";
-import { esc, markSvg, STATUSES, STATUS_TEXT, type RadarDoc, type SiteStatus } from "./map/radarmarks";
+import { ECCC, esc, markSvg, networkOf, STATUSES, STATUS_TEXT, type RadarDoc, type SiteStatus } from "./map/radarmarks";
 import { ago, localClock } from "./map/timefmt";
 
 interface Report {
@@ -13,7 +13,8 @@ interface Report {
   r2: { writes_today: number; online_frames: number; online_gb: number;
         month: { checked: string; month: string; class_a_pct: number; class_b_pct: number; storage_gb_avg: number;
                  class_a_projected_pct: number; class_b_projected_pct: number } | null };
-  radars: ({ updated: string } & Partial<Record<SiteStatus, number>>) | null;
+  radars: ({ updated: string; networks?: Record<string, Partial<Record<SiteStatus, number>>> }
+           & Partial<Record<SiteStatus, number>>) | null;
   checks: Record<string, string>;
   last_backup: string | null;
 }
@@ -121,19 +122,32 @@ function renderRadars(doc: RadarDoc | null, failed: boolean) {
     $("st-radars").innerHTML = `<p>${failed ? "Couldn’t load the radar list." : "Loading…"}</p>`;
     return;
   }
-  const t = Date.parse(doc.updated);
   const counts = STATUSES.map((s) => ({ s, n: doc.sites.filter((x) => x.status === s).length })).filter(({ n }) => n > 0);
   const notUp = doc.sites.filter((x) => x.status !== "up")
     .sort((a, b) => STATUSES.indexOf(b.status) - STATUSES.indexOf(a.status) || a.id.localeCompare(b.id));
   const list = notUp.map((x) => {
     const last = x.last_utc ? Date.parse(x.last_utc) : NaN;
-    const parts = [`<strong>${esc(x.id)}</strong> ${esc(x.name ?? "")}`, STATUS_TEXT[x.status],
-      Number.isFinite(last) ? `Level II ${ago(last)}` : "", x.latency_s != null ? `latency ${Math.round(x.latency_s)} s` : ""]
+    const ca = networkOf(x) === "ECCC";
+    const parts = [`<strong>${esc(x.id)}</strong> ${esc(x.name ?? "")}${ca && x.province ? `, ${esc(x.province)}` : ""}`,
+      STATUS_TEXT[x.status],
+      Number.isFinite(last) ? `${ca ? "newest image" : "Level II"} ${ago(last)}` : ca ? "no image seen yet" : "",
+      !ca && x.latency_s != null ? `latency ${Math.round(x.latency_s)} s` : "",
+      ca && x.notice?.reason ? `ECCC lists it: ${esc(x.notice.reason)}` : ""]
       .filter(Boolean).map((v) => `<span class="st-nowrap">${v}</span>`).join(" · ");
     return `<li>${markSvg(x.status)} ${parts}</li>`;
   }).join("");
+  const nNws = doc.sites.filter((x) => networkOf(x) === "NWS").length;
+  const nCa = doc.sites.length - nNws;
+  const clock = (iso: string | null | undefined) => (iso ? localClock(Date.parse(iso)) : "—");
+  const sources = [`${nNws} WSR-88Ds, from the National Weather Service’s status report as of ${clock(doc.networks?.NWS?.updated ?? doc.updated)}`];
+  if (nCa) {
+    sources.push(`${nCa} Canadian radars, from the images ${esc(ECCC.name)} posted, as of ${clock(doc.networks?.ECCC?.updated)} `
+      + `(${esc(ECCC.credit)}, <a class="link" href="${ECCC.licence}">licence</a>)`);
+  } else if (doc.networks?.ECCC) {
+    sources.push("Canada’s radars once the server’s feed from Environment and Climate Change Canada connects");
+  }
   $("st-radars").innerHTML = `<p class="st-counts">${counts.map(({ s, n }) => `<span>${markSvg(s)} ${n} ${STATUS_TEXT[s].toLowerCase()}</span>`).join("")}</p>
-    <p class="st-note">${doc.sites.length} WSR-88Ds, from the National Weather Service’s status report as of ${localClock(t)}. On the <a class="link" href="/map/">map</a>, turn on <strong>Radars</strong>.</p>
+    <p class="st-note">${sources.join("; ")}. On the <a class="link" href="/map/">map</a>, turn on <strong>Radars</strong>.</p>
     ${list ? `<ul class="st-list">${list}</ul>` : `<p>Every site is sending data.</p>`}`;
 }
 
