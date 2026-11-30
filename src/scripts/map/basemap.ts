@@ -28,6 +28,8 @@ const FONT = { regular: "geom-regular", medium: "geom-medium", bold: "geom-semib
 // the radar and off until the reader turns it on.
 export const TERRAIN_LAYER = "terrain-hillshade";
 export const TERRAIN_CREDIT = 'Terrain: <a href="https://registry.opendata.aws/terrain-tiles/">Terrain Tiles</a> (Mapzen; SRTM, GMTED2010, ETOPO1, USGS 3DEP and others)';
+/** The short form for the map's corner watermark; the About dialog keeps the long one. */
+export const TERRAIN_CREDIT_SHORT = 'Terrain: <a href="https://registry.opendata.aws/terrain-tiles/">Mapzen</a>';
 const TERRAIN_SOURCE = {
   type: "raster-dem" as const,
   tiles: ["https://elevation-tiles-prod.s3.amazonaws.com/terrarium/{z}/{x}/{y}.png"],

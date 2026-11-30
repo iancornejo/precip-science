@@ -10,7 +10,7 @@ import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { PMTiles, Protocol } from "pmtiles";
 
-import { basemap, TERRAIN_CREDIT, TERRAIN_LAYER, type Basemap } from "./basemap";
+import { basemap, TERRAIN_CREDIT_SHORT, TERRAIN_LAYER, type Basemap } from "./basemap";
 import { stats, tileBytes, reader } from "./blocks";
 import { palette, paletteChoices, washChunks, type Palette } from "./colors";
 import { FrameStore, type Frame } from "./frames";
@@ -162,7 +162,7 @@ async function createMap() {
     touchPitch: false,
     fadeDuration: 0,
     hash: "view",
-    attributionControl: false,      // credits sit in the time bar instead (#map-credits), always visible
+    attributionControl: false,      // our own small watermark instead (renderCredits), always visible
   });
   // With no view in the link, fit the lower 48 between the cards along the top and bottom.
   if (!/(^|[#&])view=/.test(location.hash)) {
@@ -178,12 +178,13 @@ async function createMap() {
       if (pad.top + pad.bottom < box.height - 120) map.fitBounds([[-125, 24.5], [-66.5, 49.5]], { padding: pad, animate: false });
     });
   }
-  renderCredits();
   map.getCanvas().setAttribute("aria-label", "Radar map. The time controls below it carry a text summary of the frame.");
   map.touchZoomRotate.disableRotation();
   map.keyboard.disableRotation();
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
   map.addControl(new maplibregl.ScaleControl({ unit: "imperial", maxWidth: 90 }), "bottom-left");
+  map.addControl(watermark, "bottom-right");
+  renderCredits();
   const bottom = document.querySelector(".map-bottom") as HTMLElement;
   new ResizeObserver(() => app.style.setProperty("--map-bottom-h", `${bottom.offsetHeight + 16}px`)).observe(bottom);
   (window as unknown as Record<string, unknown>).__map = { map, stats };    // for debugging and tests
@@ -233,11 +234,33 @@ const panel = new PointPanel($<HTMLElement>("#map-panel"), () => unpin());
 let pinned: { lon: number; lat: number } | null = null;
 let pinMarker: maplibregl.Marker | null = null;
 
+/** The credits as a small watermark in the map's bottom-right corner (Ian, Nov 30: the credit line
+ *  in the time bar cluttered the map). It keeps what has to stay on the map itself, the radar's
+ *  source and the basemap's (OpenStreetMap's licence asks for its credit on the map), and its
+ *  Credits button opens the full list in the About dialog. */
+class Watermark implements maplibregl.IControl {
+  readonly el = document.createElement("div");
+  onAdd() {
+    this.el.className = "maplibregl-ctrl map-watermark";
+    this.el.addEventListener("click", (e) => {
+      if (!(e.target as HTMLElement).closest(".map-watermark-credits")) return;
+      ui.about.showModal();
+      document.getElementById("map-about-credits")?.scrollIntoView({ block: "start" });
+    });
+    return this.el;
+  }
+  onRemove() { this.el.remove(); }
+}
+const watermark = new Watermark();
+
 function renderCredits() {
-  $<HTMLElement>("#map-credits").innerHTML =
-    `Radar: <a href="https://www.nssl.noaa.gov/projects/mrms/">NOAA MRMS</a>, processed here, not endorsed by NOAA · ` +
-    `ECCO via <a href="https://github.com/iancornejo/EccoPy">EccoPy</a> · ${base.attribution}` +
-    (state.terrain ? ` · ${TERRAIN_CREDIT}` : "");
+  // each phrase stays whole; on narrow screens the line breaks only between phrases
+  watermark.el.innerHTML = [
+    `Radar: <a href="https://www.nssl.noaa.gov/projects/mrms/">NOAA MRMS</a>`,
+    base.attribution.replace(/^Basemap: /, ""),
+    ...(state.terrain ? [TERRAIN_CREDIT_SHORT] : []),
+    `<button type="button" class="map-linkbtn map-watermark-credits">Credits</button>`,
+  ].map((x) => `<span class="map-watermark-ph">${x}</span>`).join(" · ");
 }
 
 /** A crosshair on the pinned point, so it's clear which spot the panel describes. */

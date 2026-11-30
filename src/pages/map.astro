@@ -142,7 +142,6 @@ const icon = {
         </div>
         <div class="map-foot">
           <p class="map-notice"><strong>Experimental and unofficial.</strong><span class="map-notice-more"> Not a forecast or warning: see <a href="https://www.weather.gov">weather.gov</a>.</span><span class="map-narrow"> <button id="map-about-link" type="button" class="map-linkbtn">About this map</button></span></p>
-          <p id="map-credits" class="map-credits"></p>
         </div>
         <p id="map-summary" class="map-summary" aria-live="polite"></p>
       </div>
@@ -188,8 +187,8 @@ const icon = {
         <li>With the map focused, arrow keys move it and <kbd>+</kbd> and <kbd>−</kbd> zoom.</li>
       </ul>
 
-      <h3>Data and credits</h3>
-      <p>Radar data are NOAA MRMS mosaics, processed here; they aren’t original NOAA data, and NOAA doesn’t endorse these products. The basemap is OpenStreetMap data (© OpenStreetMap contributors, ODbL) drawn with Protomaps, or Natural Earth (public domain) if that can’t load. Shaded relief, when on, comes from the Terrain Tiles open dataset on AWS (Mapzen; SRTM, GMTED2010, ETOPO1, USGS 3DEP and others). The radar sites’ status comes from the National Weather Service API (<a href="https://www.weather.gov/documentation/services-web-api">api.weather.gov</a>) and, for Canada’s radars, from the feed of new radar images on Environment and Climate Change Canada’s MSC Datamart (Data Source: Environment and Climate Change Canada, under its <a href="https://eccc-msc.github.io/open-data/licence/readme_en/">Data Servers End-use Licence</a>); the server reads both every 10 minutes. The map runs on MapLibre GL JS, and its labels use the Geom typeface (SIL Open Font License). Saved videos are made with <a href="https://github.com/Vanilagy/mediabunny">Mediabunny</a> (Mozilla Public License 2.0) and GIFs with <a href="https://github.com/mattdesl/gifenc">gifenc</a> (MIT).</p>
+      <h3 id="map-about-credits">Data and credits</h3>
+      <p>Radar data are NOAA MRMS mosaics, processed here; they aren’t original NOAA data, and NOAA doesn’t endorse these products. Echo type and convectivity come from the ECCO algorithm, run with <a href="https://github.com/iancornejo/EccoPy">EccoPy</a> (full citations on the <a href="/products/ecconus/">EcConus page</a>). The basemap is OpenStreetMap data (© OpenStreetMap contributors, ODbL) drawn with Protomaps, or Natural Earth (public domain) if that can’t load. Shaded relief, when on, comes from the Terrain Tiles open dataset on AWS (Mapzen; SRTM, GMTED2010, ETOPO1, USGS 3DEP and others). The radar sites’ status comes from the National Weather Service API (<a href="https://www.weather.gov/documentation/services-web-api">api.weather.gov</a>) and, for Canada’s radars, from the feed of new radar images on Environment and Climate Change Canada’s MSC Datamart (Data Source: Environment and Climate Change Canada, under its <a href="https://eccc-msc.github.io/open-data/licence/readme_en/">Data Servers End-use Licence</a>); the server reads both every 10 minutes. The map runs on MapLibre GL JS, and its labels use the Geom typeface (SIL Open Font License). Saved videos are made with <a href="https://github.com/Vanilagy/mediabunny">Mediabunny</a> (Mozilla Public License 2.0) and GIFs with <a href="https://github.com/mattdesl/gifenc">gifenc</a> (MIT).</p>
     </div>
     <Credits ids={["mrms", "ecco", "eccopy"]} />
   </dialog>

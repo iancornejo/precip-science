@@ -141,8 +141,15 @@ fieldset:disabled .map-choice { cursor: default; }
 .map-notice strong { color: var(--color-text); font-weight: var(--weight-semibold); }
 .map-notice a, .map-about a { color: var(--color-link); }
 .map-summary { margin-top: 2px; font-size: 0.75rem; line-height: 1.4; color: var(--color-text-muted); }
-.map-credits { margin-top: 2px; font-size: 0.6875rem; line-height: 1.4; color: var(--color-text-muted); }
-.map-credits a { color: var(--color-link); }
+/* The credits as a small watermark in the map's corner (main.ts, renderCredits); the full list is in About. */
+.maplibregl-ctrl.map-watermark {
+  margin: 0 8px 4px 0; padding: 1px 6px; max-width: min(calc(100vw - 140px), 460px);
+  font-family: var(--font-sans); font-size: 0.65625rem; line-height: 1.45; text-align: right;
+  color: var(--umber-muted); background: rgb(247 242 232 / 0.72);
+}
+.map-watermark-ph { white-space: nowrap; }
+.map-watermark a, .map-watermark .map-linkbtn { color: inherit; text-decoration-color: rgb(102 87 74 / 0.5); }
+.map-watermark a:hover, .map-watermark .map-linkbtn:hover { color: var(--color-link); }
 .map-local { color: var(--color-text-muted); font-weight: var(--weight-regular); }
 .map-local-2 { display: none; }
 
@@ -293,14 +300,13 @@ a.map-btn { text-decoration: none; }
   .maplibregl-canvas { transition: none; }
 }
 
-/* Time bar collapsed to one row (Ian, Nov 25): the time stays on screen, and so do the notice and credits. */
+/* Time bar collapsed to one row (Ian, Nov 25): the time stays on screen, and so does the notice. */
 .map-bar-toggle svg { transition: transform 160ms ease; }
 .map-timebar[data-collapsed="true"] .map-bar-toggle svg { transform: rotate(180deg); }
 .map-timebar[data-collapsed="true"] .map-bar-more,
 .map-timebar[data-collapsed="true"] .map-notice-more { display: none; }
 .map-timebar[data-collapsed="true"] .map-foot { margin-top: 6px; line-height: 1.35; }
 .map-timebar[data-collapsed="true"] .map-foot > p { display: inline; margin: 0; font-size: 0.6875rem; }
-.map-timebar[data-collapsed="true"] .map-foot > .map-credits::before { content: " "; }
 .map-timebar[data-collapsed="true"] .map-summary { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 @media (max-width: 720px) {
   /* On phones the collapsed bar keeps play, the time, Latest and the toggle; stepping comes back with the bar. */
