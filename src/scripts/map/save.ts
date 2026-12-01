@@ -28,6 +28,7 @@ const M = 12;                       // margin, overlay px
 export interface PointInfo {
   x: number; y: number;             // map CSS px
   where: string;                    // "41.60° N, 95.80° W"
+  place?: string | null;            // the place search's name for it ("Fort Collins, CO"), on a line above
   rows: { label: string; text: string; muted: boolean; swatch: string | null; note: string | null; at: number | null }[];
   history: { conv: Series; rate: Series; t0: number; t1: number; windowLabel: string; convPal: Palette } | null;
 }
@@ -383,7 +384,7 @@ function pointCard(ctx: CanvasRenderingContext2D, pt: PointInfo, t: number, w: n
   const hist = pt.history;
   const sparkH = 34;
   const histH = hist ? 10 + 17 + 2 * (15 + sparkH + 6) : 0;
-  const h = padY + 12 + 18 + pt.rows.length * rowH + histH + padY - 2;
+  const h = padY + 12 + 18 + (pt.place ? 18 : 0) + pt.rows.length * rowH + histH + padY - 2;
   return {
     h,
     draw(x0, y0) {
@@ -396,6 +397,12 @@ function pointCard(ctx: CanvasRenderingContext2D, pt: PointInfo, t: number, w: n
       ctx.fillText("PINNED POINT", x, y);
       setSpacing(ctx, "0px");
       y += 18;
+      if (pt.place) {
+        ctx.font = font(600, 13);
+        ctx.fillStyle = UMBER;
+        ctx.fillText(pt.place, x, y);
+        y += 18;
+      }
       ctx.font = font(500, 13);
       ctx.fillStyle = UMBER;
       ctx.fillText(pt.where, x, y);

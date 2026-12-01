@@ -21,7 +21,8 @@ export function infoLink(href: string, what: string): string {
   return `<a class="map-info" href="${href}" title="About ${esc(what)}" aria-label="About ${esc(what)}">${INFO_SVG}</a>`;
 }
 
-export function legendHtml(title: string, p: Palette, choices: { id: string; label: string }[], page?: string): string {
+/** `short`: the layer's shorthand (HTML, layers.ts), shown before the title. */
+export function legendHtml(title: string, p: Palette, choices: { id: string; label: string }[], page?: string, short?: string): string {
   const L = p.legend;
   let body: string;
   if (L.kind === "binned") {
@@ -62,6 +63,7 @@ export function legendHtml(title: string, p: Palette, choices: { id: string; lab
         .join("")}</span>`
     : "";
   const info = page ? infoLink(page, title) : "";
-  return `<div class="map-legend-head"><p class="map-legend-title">${esc(title)}${units}${info}</p>${swap}</div>${body}
+  const sym = short ? `<span class="map-short">${short}</span>` : "";
+  return `<div class="map-legend-head"><p class="map-legend-title">${sym}${esc(title)}${units}${info}</p>${swap}</div>${body}
     <p class="map-legend-foot"><span class="swatch swatch-nocov"></span>No radar coverage</p>`;
 }

@@ -13,6 +13,9 @@ import { PMTiles, Protocol } from "pmtiles";
 import { basemap, TERRAIN_CREDIT_SHORT, TERRAIN_LAYER, type Basemap } from "./basemap";
 import { stats, tileBytes, reader } from "./blocks";
 import { palette, paletteChoices, washChunks, type Palette } from "./colors";
+import { Drawers, siteHeaderTab } from "./drawers";
+import type { Hit } from "./find";
+import { FindBox } from "./findbox";
 import { FrameStore, type Frame } from "./frames";
 import { LAYERS, LAYER_ORDER, NO_COVERAGE, type LayerId } from "./layers";
 import { legendHtml } from "./legend";
@@ -22,7 +25,7 @@ import { RadarSites } from "./radars";
 import { histogram, type ViewBox } from "./sample";
 import { drawOverlays, gifWriter, loadFonts, outputSize, videoWriter, type LoopWriter, type PointInfo, type Scene } from "./save";
 import { summarize } from "./summary";
-import { ago, fileStamp, localClock, stamp, utcStamp } from "./timefmt";
+import { ago, agoHtml, fileStamp, fixedDigits, localClock, stamp, utcDay, utcStamp } from "./timefmt";
 
 interface Config {
   index: string;
@@ -167,12 +170,14 @@ async function createMap() {
   // With no view in the link, fit the lower 48 between the cards along the top and bottom.
   if (!/(^|[#&])view=/.test(location.hash)) {
     map.once("load", () => {
-      const top = (document.querySelector(".map-top") as HTMLElement).getBoundingClientRect();
-      const bot = (document.querySelector(".map-bottom") as HTMLElement).getBoundingClientRect();
       const box = map.getContainer().getBoundingClientRect();
+      const shown = (sel: string) => [...document.querySelectorAll<HTMLElement>(sel)].map((e) => e.getBoundingClientRect())
+        .filter((r) => Math.min(r.right, box.right) - Math.max(r.left, box.left) > 12 && r.top < box.bottom - 1);
+      const top = Math.max(box.top, ...shown(".map-top .map-card").map((r) => r.bottom));
+      const bot = Math.min(box.bottom, ...shown(".map-bottom .map-card, .map-bottom .map-tab").map((r) => r.top));
       const pad = {
-        top: Math.max(20, top.bottom - box.top + 8),
-        bottom: Math.max(20, box.bottom - bot.top + 8),
+        top: Math.max(20, top - box.top + 8),
+        bottom: Math.max(20, box.bottom - bot + 8),
         left: 16, right: 16,
       };
       if (pad.top + pad.bottom < box.height - 120) map.fitBounds([[-125, 24.5], [-66.5, 49.5]], { padding: pad, animate: false });
@@ -182,11 +187,13 @@ async function createMap() {
   map.touchZoomRotate.disableRotation();
   map.keyboard.disableRotation();
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
+  map.addControl(findControl, "top-right");
   map.addControl(new maplibregl.ScaleControl({ unit: "imperial", maxWidth: 90 }), "bottom-left");
   map.addControl(watermark, "bottom-right");
   renderCredits();
   const bottom = document.querySelector(".map-bottom") as HTMLElement;
-  new ResizeObserver(() => app.style.setProperty("--map-bottom-h", `${bottom.offsetHeight + 16}px`)).observe(bottom);
+  new ResizeObserver(() => updateBottomInsets()).observe(bottom);
+  map.on("resize", () => updateBottomInsets());
   (window as unknown as Record<string, unknown>).__map = { map, stats };    // for debugging and tests
 }
 
@@ -233,6 +240,8 @@ const ui = {
 const panel = new PointPanel($<HTMLElement>("#map-panel"), () => unpin());
 let pinned: { lon: number; lat: number } | null = null;
 let pinMarker: maplibregl.Marker | null = null;
+let drawers: Drawers | null = null;          // the cards' tabs, set up in start()
+siteHeaderTab($<HTMLButtonElement>("#map-site-tab"), document.getElementById("site-header"));
 
 /** The credits as a small watermark in the map's bottom-right corner (Ian, Nov 30: the credit line
  *  in the time bar cluttered the map). It keeps what has to stay on the map itself, the radar's
@@ -263,9 +272,65 @@ function renderCredits() {
   ].map((x) => `<span class="map-watermark-ph">${x}</span>`).join(" · ");
 }
 
+/** The magnifier under the zoom buttons: opens the place search (findbox.ts). */
+const SEARCH_ICON = `<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="7.6" cy="7.6" r="4.9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m11.3 11.3 4.2 4.2" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>`;
+class FindControl implements maplibregl.IControl {
+  readonly el = document.createElement("div");
+  readonly btn = document.createElement("button");
+  onAdd() {
+    this.el.className = "maplibregl-ctrl maplibregl-ctrl-group";
+    this.btn.type = "button";
+    this.btn.className = "map-find-btn";
+    this.btn.setAttribute("aria-label", "Find a place");
+    this.btn.setAttribute("aria-controls", "map-find");
+    this.btn.setAttribute("aria-expanded", "false");
+    this.btn.title = "Find a place (/)";
+    this.btn.innerHTML = SEARCH_ICON;
+    this.btn.addEventListener("click", () => (finder.isOpen ? finder.close() : finder.open(this.btn)));
+    this.el.append(this.btn);
+    return this.el;
+  }
+  onRemove() { this.el.remove(); }
+}
+const findControl = new FindControl();
+const finder = new FindBox($<HTMLFormElement>("#map-find"), (h) => goToPlace(h));
+
+/** A place from the search: fly there and pin it, named in the panel. */
+function goToPlace(h: Hit) {
+  const zoom = Math.max(map.getZoom(), h.kind === "coords" ? 7 : 8);
+  const c = map.getCenter();
+  const there = Math.abs(c.lng - h.lon) < 1e-5 && Math.abs(c.lat - h.lat) < 1e-5 && Math.abs(map.getZoom() - zoom) < 1e-3;
+  if (!there) {
+    map.once("moveend", () => settlePin());     // then nudge it out from under a card, if need be
+    map.flyTo({ center: [h.lon, h.lat], zoom, maxDuration: 2000 });
+  }
+  pin(h.lon, h.lat, h.pinLabel, there);
+}
+
+/**
+ * Lift the map's corner controls (the scale, the credits) above whatever shows along the bottom
+ * below each one: the cards, or a tucked card's tab (Ian, Nov 30). A tucked card's sliver is
+ * left out; the controls sit just above it.
+ */
+function updateBottomInsets() {
+  if (!map) return;
+  const box = map.getContainer().getBoundingClientRect();
+  const rects = [...document.querySelectorAll<HTMLElement>(".map-bottom .map-card, .map-bottom .map-tab")]
+    .map((e) => e.getBoundingClientRect())
+    .filter((r) => Math.min(r.right, box.right) - Math.max(r.left, box.left) > 12 && r.top < box.bottom - 1);
+  for (const corner of ["left", "right"] as const) {
+    const c = map.getContainer().querySelector(`.maplibregl-ctrl-bottom-${corner}`)?.getBoundingClientRect();
+    if (!c) continue;
+    const top = Math.min(box.bottom, ...rects.filter((r) => r.right > c.left && r.left < c.right).map((r) => r.top));
+    app.style.setProperty(`--map-bottom-${corner}`, `${Math.max(0, Math.round(box.bottom - top + (top < box.bottom ? 4 : 0)))}px`);
+  }
+}
+
 /** A crosshair on the pinned point, so it's clear which spot the panel describes. */
-function pin(lon: number, lat: number) {
+let pinnedPlace: string | null = null;     // the search's name for it, if it came from there
+function pin(lon: number, lat: number, place: string | null = null, settle = true) {
   pinned = { lon, lat };
+  pinnedPlace = place;
   if (!pinMarker) {
     const el = document.createElement("div");
     el.className = "map-pin";
@@ -276,13 +341,14 @@ function pin(lon: number, lat: number) {
     pinMarker = new maplibregl.Marker({ element: el });
   }
   pinMarker.setLngLat([lon, lat]).addTo(map);
-  panel.show(panelContext(), lon, lat, true);
-  settlePin();
+  panel.show(panelContext(), lon, lat, true, place);
+  if (settle) settlePin();
   if (!ui.saveForm.hidden && !saving) updateSaveForm();
 }
 
 function unpin() {
   pinned = null;
+  pinnedPlace = null;
   pinMarker?.remove();
   panel.hide();
   if (!ui.saveForm.hidden && !saving) updateSaveForm();
@@ -479,9 +545,9 @@ function updateTimeUi() {
     ui.slider.setAttribute("aria-valuetext", "No frames");
     return;
   }
-  const s = stamp(f.t);
+  const s = stamp(f.t, Date.now(), loopWithDate());
   ui.time.innerHTML = s.html;
-  localLine = s.local;
+  localLine = s.localLineHtml;
   ui.slider.setAttribute("aria-valuetext", `${s.text}, frame ${state.idx + 1} of ${n}`);
   const latest = store.latest(state.layer);
   const isLatest = latest && f.t === latest.t;
@@ -496,7 +562,7 @@ function updateAge() {
   if (!latest) return;
   const f = current();
   const lag = f ? latest.t - f.t : 0;
-  const age = lag > 60e3 ? `${ago(f!.t)} · newest ${ago(latest.t)}` : `<span class="map-wide">Newest frame, </span>${ago(latest.t)}`;
+  const age = lag > 60e3 ? `${agoHtml(f!.t, Date.now(), true)} · newest ${agoHtml(latest.t)}` : `<span class="map-wide">Newest frame, </span>${agoHtml(latest.t)}`;
   ui.age.innerHTML = `<span class="map-local-2">${localLine} · </span>${age}`;
   const stale = Date.now() - latest.t > cfg.staleMin * 60e3;
   setBanner(stale ? `No new ${LAYERS[state.layer].label.toLowerCase()} frames for ${ago(latest.t).replace(" ago", "")}. The pipeline may be paused or catching up.` : null);
@@ -538,7 +604,7 @@ function scheduleSummary() {
 }
 
 function renderLegend() {
-  ui.legend.innerHTML = legendHtml(LAYERS[state.layer].title, pal(state.layer), paletteChoices(state.layer), LAYERS[state.layer].page)
+  ui.legend.innerHTML = legendHtml(LAYERS[state.layer].title, pal(state.layer), paletteChoices(state.layer), LAYERS[state.layer].page, LAYERS[state.layer].short)
     + (radars?.legendHtml() ?? "");
 }
 
@@ -564,11 +630,17 @@ function panelContext(): PanelContext {
     },
     palette: pal,
     windowLabel: windowLabel(),
+    withDate: loopWithDate(),
   };
 }
 
+/** A loop that reaches back past midnight UTC shows the date on every frame, so the line keeps its shape. */
+function loopWithDate(): boolean {
+  return state.loop.length > 0 && utcDay(state.loop[0].t) !== utcDay(Date.now());
+}
+
 function refreshPanel() {
-  if (pinned) panel.show(panelContext(), pinned.lon, pinned.lat, true);
+  if (pinned) panel.show(panelContext(), pinned.lon, pinned.lat, true, pinnedPlace);
   else if (panel.visible) panel.show(panelContext(), panel.lon, panel.lat, false);
 }
 
@@ -604,7 +676,7 @@ async function prefetch(frames: Frame[]) {
     for (let x = a.x; x <= c.x; x++) for (let y = a.y; y <= c.y; y++) jobs.push(tileBytes(f.url, z, x, y).catch(() => null));
     await Promise.all(jobs);
     done++;
-    if (token === playToken) ui.loading.textContent = `Loading frames ${done}/${frames.length}`;
+    if (token === playToken) ui.loading.innerHTML = `Loading frames <span class="fixed-digits">${fixedDigits(String(done), String(frames.length).length)}/${fixedDigits(String(frames.length))}</span>`;
   }));
   if (token === playToken) ui.loading.hidden = true;
 }
@@ -720,6 +792,7 @@ function setBarCollapsed(collapsed: boolean, save = true) {
 }
 
 async function openGoto() {
+  drawers?.set("time", false);
   if (barCollapsed()) setBarCollapsed(false);
   const open = ui.gotoForm.hidden;
   if (open && !ui.saveForm.hidden) {
@@ -820,6 +893,7 @@ function clearSaveResult() {
 
 function openSave() {
   if (saving) return;
+  drawers?.set("time", false);
   if (barCollapsed()) setBarCollapsed(false);
   const open = ui.saveForm.hidden;
   if (open && !ui.gotoForm.hidden) {
@@ -839,9 +913,10 @@ function openSave() {
 function lockUi(on: boolean) {
   saving = on;
   app.dataset.saving = String(on);
-  for (const el of document.querySelectorAll<HTMLElement>(".map-top, #map-legend, #map-panel, #map, .map-timebar > .map-row, #map-bar-more, #map-goto")) {
+  for (const el of document.querySelectorAll<HTMLElement>(".map-top, #map-legend, #map-panel, #map, .map-timebar > .map-row, #map-bar-more, #map-goto, .map-tab")) {
     el.inert = on;
   }
+  if (!on) drawers?.syncInert();             // tucked cards stay out of reach
   for (const el of ui.saveForm.querySelectorAll<HTMLInputElement>("input[type=radio]")) el.disabled = on;
   ui.savePoint.disabled = on || !pinned;
   ui.saveGo.disabled = on;
@@ -910,6 +985,7 @@ async function exportPoint(t: number): Promise<PointInfo | null> {
   return {
     x: at.x, y: at.y,
     where: latlon(pinned.lon, pinned.lat),
+    place: pinnedPlace,
     rows: rows.map((r) => ({ label: LAYERS[r.layer].label, text: r.text, muted: r.muted, swatch: r.swatch, note: r.note, at: r.at })),
     history: h ? { ...h, windowLabel: windowLabel(), convPal: pal("convectivity") } : null,
   };
@@ -1059,6 +1135,15 @@ async function start() {
   ui.latest.addEventListener("click", () => goLatest());
   ui.speed.value = String(state.speed);
   ui.speed.addEventListener("change", () => { state.speed = Number(ui.speed.value); });
+  // The cards' tabs (Ian, Nov 30): tucked cards slide to the edge; the corner controls follow.
+  drawers = new Drawers(app, (id) => {
+    if (id === "layers") setExtrasOpen(false);
+    if (id === "time" && !saving) {
+      if (!ui.gotoForm.hidden) { ui.gotoForm.hidden = true; ui.gotoOpen.setAttribute("aria-expanded", "false"); }
+      if (!ui.saveForm.hidden) { ui.saveForm.hidden = true; ui.saveOpen.setAttribute("aria-expanded", "false"); clearSaveResult(); }
+    }
+  }, () => updateBottomInsets());
+  updateBottomInsets();
   let barPref: string | null = null;
   try { barPref = localStorage.getItem(BAR_KEY); } catch { /* private mode */ }
   setBarCollapsed(barPref === "collapsed", false);
@@ -1173,6 +1258,8 @@ async function start() {
       case "t": openGoto(); e.preventDefault(); break;
       case "s": openSave(); e.preventDefault(); break;
       case "r": ui.radars.checked = !ui.radars.checked; radars?.set(ui.radars.checked); break;
+      case "h": drawers?.toggleAll(); break;
+      case "/": finder.open(findControl.btn); e.preventDefault(); break;
     }
   });
 

@@ -5,7 +5,7 @@ import type { Frame, FrameStore } from "./frames";
 import type { Palette } from "./colors";
 import { cssColor } from "./colors";
 import { codeAt } from "./sample";
-import { describe, LAYERS, LAYER_ORDER, convectivity, rainRate, convectivityClass, formatRate, NO_COVERAGE, MISSING, type LayerId } from "./layers";
+import { describe, LAYERS, LAYER_ORDER, NUM_WIDTH, convectivity, rainRate, convectivityClass, formatRate, NO_COVERAGE, MISSING, type LayerId } from "./layers";
 import { stamp, utcClock } from "./timefmt";
 
 export interface PanelContext {
@@ -14,6 +14,7 @@ export interface PanelContext {
   loop: (layer: LayerId) => Frame[];          // frames of the current loop
   palette: (layer: LayerId) => Palette;
   windowLabel: string;
+  withDate?: boolean;                         // the loop reaches back past midnight UTC: date every time
 }
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
@@ -30,6 +31,9 @@ export type Series = { t: number; v: number | null }[];
 export interface PointRow {
   layer: LayerId;
   text: string;
+  pre?: string;                 // a number's parts (layers.ts Reading), for its fixed-width slot
+  num?: string;
+  unit?: string;
   muted: boolean;               // "No frame", "Not loaded"
   swatch: string | null;        // a class color (echo type, precip type)
   note: string | null;          // convectivity's class
@@ -47,7 +51,7 @@ export function readPoint(ctx: PanelContext, lon: number, lat: number): Promise<
     const r = describe(layer, code);
     const classed = (layer === "echo_type" || layer === "precip_flag") && code !== 0 && code !== NO_COVERAGE && code !== MISSING;
     return {
-      layer, text: r.text, muted: false,
+      layer, text: r.text, pre: r.pre, num: r.num, unit: r.unit, muted: false,
       swatch: classed ? cssColor(ctx.palette(layer), code) : null,
       note: layer === "convectivity" && r.value !== null ? convectivityClass(r.value) : null,
       at: Math.abs(f.t - ctx.t) >= 90e3 ? f.t : null,
@@ -93,10 +97,18 @@ function describeSeries(name: string, series: Series, fmt: (v: number) => string
   return `${name} over the last ${windowLabel}: ${fmt(vals[0].v)} at ${utcClock(vals[0].t)} UTC, ${fmt(vals[vals.length - 1].v)} at ${utcClock(vals[vals.length - 1].t)} UTC, highest ${fmt(max.v)} at ${utcClock(max.t)} UTC.`;
 }
 
+/** A number in a fixed-width, right-aligned slot, so its units don't jump as it changes (Ian, Nov 30). */
+export function numHtml(layer: LayerId, num: string): string {
+  const w = NUM_WIDTH[layer];
+  const cells = num.replace(/[0-9−.]/g, (c) => (c === "." ? `<span class="p">.</span>` : `<span>${c}</span>`));
+  return `<span class="map-num"${w ? ` style="width:${w}em"` : ""}>${cells}</span>`;
+}
+
 export class PointPanel {
   lon = 0;
   lat = 0;
   pinned = false;
+  place: string | null = null;    // the search's name for a pinned point ("Fort Collins, CO")
   private token = 0;
   private seriesKey = "";
   private seriesData: { conv: Series; rate: Series } | null = null;
@@ -116,17 +128,21 @@ export class PointPanel {
 
   hide() {
     this.pinned = false;
+    this.place = null;
     this.token++;
     this.el.hidden = true;
     this.el.dataset.tab = "now";
   }
 
   /** Values at (lon, lat) for the time on screen; with `pinned`, the loop's history too. */
-  async show(ctx: PanelContext, lon: number, lat: number, pinned: boolean) {
+  async show(ctx: PanelContext, lon: number, lat: number, pinned: boolean, place: string | null = null) {
     const token = ++this.token;
     this.lon = lon; this.lat = lat; this.pinned = pinned;
+    this.place = pinned ? place : null;
     const rows = (await readPoint(ctx, lon, lat)).map((r) => {
-      let html = r.muted ? `<span class="muted">${esc(r.text)}</span>` : esc(r.text);
+      let html = r.muted ? `<span class="muted">${esc(r.text)}</span>`
+        : r.num !== undefined ? `${esc(r.pre ?? "")}${numHtml(r.layer, r.num)}${r.unit ? ` ${esc(r.unit)}` : ""}`
+        : esc(r.text);
       if (r.swatch) html = `<span class="swatch" style="background:${r.swatch}"></span>${html}`;
       if (r.note) html += ` <span class="muted">${r.note}</span>`;
       return { layer: r.layer, html, at: r.at };
@@ -140,13 +156,13 @@ export class PointPanel {
         <h2 id="map-panel-h">${pinned ? "Pinned point" : "Under the pointer"}</h2>
         <button type="button" class="map-btn map-panel-close" aria-label="Close the point panel">×</button>
       </div>
-      <p class="map-panel-where"><span>${latlon(lon, lat)}</span> <span class="muted">${stamp(ctx.t).html}</span></p>
+      <p class="map-panel-where">${this.place ? `<span class="map-panel-place">${esc(this.place)}</span>` : ""}<span>${latlon(lon, lat)}</span> <span class="muted">${stamp(ctx.t, Date.now(), ctx.withDate).html}</span></p>
       ${pinned ? `<div class="map-panel-tabs" role="tablist" aria-label="Point details">
         <button type="button" role="tab" data-tab="now" aria-selected="${tab === "now"}">Now</button>
         <button type="button" role="tab" data-tab="history" aria-selected="${tab === "history"}">Last ${esc(ctx.windowLabel)}</button>
       </div>` : ""}
       <div class="map-panel-now" role="tabpanel">
-        <dl class="map-values">${rows.map((r) => `<div><dt>${LAYERS[r.layer].label}</dt><dd>${r.html}${r.at ? ` <span class="muted">(${utcClock(r.at)})</span>` : ""}</dd></div>`).join("")}</dl>
+        <dl class="map-values">${rows.map((r) => `<div><dt><span class="map-short">${LAYERS[r.layer].short}</span>${LAYERS[r.layer].label}</dt><dd>${r.html}${r.at ? ` <span class="muted">(${utcClock(r.at)})</span>` : ""}</dd></div>`).join("")}</dl>
       </div>
       <div class="map-series" role="tabpanel">${pinned
         ? (keepSeries ? this.seriesHtml(ctx) : `<p class="muted">Loading the last ${esc(ctx.windowLabel)}…</p>`)

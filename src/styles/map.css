@@ -8,7 +8,7 @@
 .app-main { position: relative; flex: 1 1 auto; min-height: 0; padding: 0; }
 
 .mapapp { position: absolute; inset: 0; font-size: var(--text-sm); }
-.mapapp-map { position: absolute; inset: 0; background: var(--paper-deep); }
+.mapapp .mapapp-map { position: absolute; inset: 0; background: var(--paper-deep); }   /* over MapLibre's .maplibregl-map, whatever the CSS order */
 
 .visually-hidden {
   position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px;
@@ -77,7 +77,7 @@ fieldset:disabled .map-choice { cursor: default; }
 .map-panel-close { min-width: 32px; height: 32px; padding: 0; font-size: 1.25rem; line-height: 1; }
 .map-panel-where { margin: 2px 0 10px; font-size: 0.875rem; line-height: 1.45; }
 .map-values { display: grid; gap: 4px; margin: 0; }
-.map-values div { display: grid; grid-template-columns: 7.2rem minmax(0, 1fr); gap: 8px; align-items: baseline; }
+.map-values div { display: grid; grid-template-columns: 8rem minmax(0, 1fr); gap: 8px; align-items: baseline; }
 .map-values dt { color: var(--color-text-muted); font-size: 0.8125rem; }
 .map-values dd { margin: 0; font-weight: var(--weight-medium); }
 .map-series { margin-top: 12px; padding-top: 10px; border-top: var(--rule); font-size: 0.8125rem; }
@@ -102,7 +102,8 @@ fieldset:disabled .map-choice { cursor: default; }
   display: flex; align-items: flex-end; gap: 12px; pointer-events: none;
 }
 .map-bottom > * { pointer-events: auto; }
-.map-legend { flex: 0 1 290px; min-width: 0; padding: 10px 12px; }
+.map-drawer-legend { flex: 0 1 290px; min-width: 0; }
+.map-legend { padding: 10px 12px; }
 .map-legend-title { font-weight: var(--weight-semibold); margin-bottom: 6px; }
 .map-legend-items { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0; padding: 0; list-style: none; font-size: 0.8125rem; }
 .map-legend-items li { display: inline-flex; align-items: center; }
@@ -115,7 +116,8 @@ fieldset:disabled .map-choice { cursor: default; }
 .map-legend-foot { margin-top: 6px; font-size: 0.75rem; color: var(--color-text-muted); display: flex; align-items: center; flex-wrap: wrap; }
 .map-legend-note { color: var(--glass-ochre-text); font-weight: var(--weight-medium); }
 
-.map-timebar { flex: 1 1 auto; max-width: 640px; margin-inline: auto; padding: 10px 12px; }
+.map-drawer-time { flex: 1 1 auto; max-width: 640px; margin-inline: auto; }
+.map-timebar { padding: 10px 12px; }
 .map-row { display: flex; align-items: center; gap: 6px; }
 .map-when { flex: 1 1 auto; min-width: 0; padding-inline: 6px; line-height: 1.3; }
 .map-time { font-weight: var(--weight-semibold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -142,7 +144,7 @@ fieldset:disabled .map-choice { cursor: default; }
 .map-notice a, .map-about a { color: var(--color-link); }
 .map-summary { margin-top: 2px; font-size: 0.75rem; line-height: 1.4; color: var(--color-text-muted); }
 /* The credits as a small watermark in the map's corner (main.ts, renderCredits); the full list is in About. */
-.maplibregl-ctrl.map-watermark {
+.mapapp .maplibregl-ctrl.map-watermark {
   margin: 0 8px 4px 0; padding: 1px 6px; max-width: min(calc(100vw - 140px), 460px);
   font-family: var(--font-sans); font-size: 0.65625rem; line-height: 1.45; text-align: right;
   color: var(--umber-muted); background: rgb(247 242 232 / 0.72);
@@ -154,13 +156,15 @@ fieldset:disabled .map-choice { cursor: default; }
 .map-local-2 { display: none; }
 
 /* ---------- MapLibre controls, in the site's colors ---------- */
-.maplibregl-ctrl-group { background: var(--paper-light); border-radius: 0; box-shadow: 0 1px 4px rgb(46 36 29 / 0.14); border: 1px solid var(--color-rule-strong); }
-.maplibregl-ctrl-group button { width: 36px; height: 36px; }
-.maplibregl-ctrl-scale { background: rgb(247 242 232 / 0.85); border-color: var(--umber-muted); color: var(--umber); font-family: var(--font-sans); }
-.maplibregl-ctrl-attrib { font-family: var(--font-sans); background: rgb(247 242 232 / 0.85); }
-.maplibregl-ctrl-attrib a { color: var(--color-link); }
-/* main.ts keeps --map-bottom-h at the height of the cards along the bottom */
-.maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right { bottom: var(--map-bottom-h, 0px); }
+.mapapp .maplibregl-ctrl-group { background: var(--paper-light); border-radius: 0; box-shadow: 0 1px 4px rgb(46 36 29 / 0.14); border: 1px solid var(--color-rule-strong); }
+.mapapp .maplibregl-ctrl-group button { width: 36px; height: 36px; }
+.mapapp .maplibregl-ctrl-scale { background: rgb(247 242 232 / 0.85); border-color: var(--umber-muted); color: var(--umber); font-family: var(--font-sans); }
+.mapapp .maplibregl-ctrl-attrib { font-family: var(--font-sans); background: rgb(247 242 232 / 0.85); }
+.mapapp .maplibregl-ctrl-attrib a { color: var(--color-link); }
+/* main.ts keeps these at the height of what's showing along the bottom, below each corner */
+.mapapp .maplibregl-ctrl-bottom-left { bottom: var(--map-bottom-left, 0px); }
+.mapapp .maplibregl-ctrl-bottom-right { bottom: var(--map-bottom-right, 0px); }
+.mapapp .maplibregl-ctrl-bottom-left, .mapapp .maplibregl-ctrl-bottom-right { transition: bottom 200ms ease; }
 
 /* ---------- about ---------- */
 .map-about {
@@ -205,14 +209,16 @@ kbd {
   .map-choice:has(input:checked) { background: var(--umber); color: var(--paper); border-color: var(--umber); }
   .map-choice:has(input:focus-visible) { outline: 2px solid var(--color-focus); outline-offset: 1px; }
   .map-banner { font-size: 0.8125rem; padding: 6px 10px; }
-  .map-panel { top: 56px; left: 8px; right: 8px; width: auto; max-height: 50%; background: var(--paper-light); }
+  .map-panel { top: 56px; left: 8px; right: 52px; width: auto; max-height: 50%; background: var(--paper-light); }
   .map-bottom { left: 6px; right: 6px; bottom: 6px; flex-direction: column; align-items: stretch; gap: 6px; }
-  .map-legend { flex: none; padding: 6px 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; }
+  .map-drawer-legend { flex: none; }
+  .map-legend { padding: 6px 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; }
   .map-legend-title { margin: 0; font-size: 0.8125rem; }
   .map-legend .map-ramp, .map-legend .map-bins, .map-legend .map-ticks, .map-legend .map-bands { flex: 1 0 100%; }
   .map-legend-items { font-size: 0.75rem; gap: 2px 10px; }
   .map-legend-foot { margin: 0; }
-  .map-timebar { max-width: none; width: 100%; padding: 8px 10px 6px; }
+  .map-drawer-time { max-width: none; margin-inline: 0; }
+  .map-timebar { padding: 8px 10px 6px; }
   .map-btn { min-width: 44px; height: 44px; }
   .map-row-opts .map-btn, .map-seg span { height: 36px; }
   .map-row-opts { gap: 6px; }
@@ -297,7 +303,7 @@ a.map-btn { text-decoration: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .maplibregl-canvas { transition: none; }
+  .mapapp .maplibregl-canvas { transition: none; }
 }
 
 /* Time bar collapsed to one row (Ian, Nov 25): the time stays on screen, and so does the notice. */
@@ -379,4 +385,97 @@ a.map-btn { text-decoration: none; }
 @media (max-width: 370px) {
   .header-compact .site-header { column-gap: var(--space-2); }
   .header-compact .site-header ul { column-gap: var(--space-2); }
+}
+
+/* ---------- tucking the cards away, and the site header (Ian, Nov 30) ----------
+   Each card sits in a .map-drawer with a three-bar .map-tab on its inner edge (drawers.ts).
+   Tucked, the layer menu and the color bar slide left and the time bar slides down, each leaving
+   a sliver of itself and its tab; their contents hide once they've gone. */
+.app-body { --sliver: 6px; --tab-w: 22px; --tab-h: 40px; --map-edge: rgb(46 36 29 / 0.6); }
+.map-drawer { position: relative; --inset: 12px; transition: transform 240ms ease, margin-bottom 240ms ease; }
+.map-drawer[data-side="left"][data-tucked="true"] { transform: translateX(calc(-100% - var(--inset) + var(--sliver))); }
+.map-drawer[data-side="bottom"][data-tucked="true"] { margin-bottom: calc(var(--sliver) - var(--inset) - var(--drawer-h, 120px)); }
+.map-drawer > .map-card > * { transition: visibility 0s; }
+.map-drawer[data-tucked="true"] > .map-card > * { visibility: hidden; transition: visibility 0s linear 240ms; }
+.map-drawer-layers { max-width: calc(100% - var(--tab-w)); }     /* its tab stays inside .map-top */
+.map-drawer-legend { margin-right: var(--tab-w); }                 /* its tab clears the time bar */
+
+.map-tab {
+  position: absolute; z-index: 1; display: flex; align-items: center; justify-content: center;
+  padding: 0; border: 1px solid var(--color-rule-strong); background: rgb(247 242 232 / 0.95);
+  color: var(--umber-muted); cursor: pointer; touch-action: manipulation;
+}
+.map-tab svg { flex: none; }
+.map-tab:hover { color: var(--color-text); background: var(--paper-light); }
+.map-tab:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 1px; }
+.map-drawer[data-side="left"] > .map-tab {
+  top: 10px; left: calc(100% - 1px); width: var(--tab-w); height: var(--tab-h); border-left: 0;
+}
+.map-drawer[data-side="bottom"] > .map-tab {
+  bottom: calc(100% - 1px); left: calc(50% - var(--tab-h) / 2); width: var(--tab-h); height: var(--tab-w); border-bottom: 0;
+}
+
+/* The site header: full width on the map, with a firm line under it so it doesn't melt into the
+   basemap; tucked to a sliver until the tab at the top right opens it. The map resizes with it. */
+.header-compact {
+  max-width: none; margin-inline: 0; position: relative; z-index: 6; background: var(--paper);
+  border-bottom: 1px solid var(--map-edge); box-shadow: 0 1px 4px rgb(46 36 29 / 0.16);
+}
+.header-compact .site-header { border-bottom: 0; }
+.header-compact[data-tucked="true"] { height: var(--sliver); }
+.header-compact[data-tucked="true"] .site-header { display: none; }
+.map-site-tab { z-index: 4; top: -1px; right: 10px; width: 38px; height: var(--tab-w); border-top: 0; }
+.mapapp .maplibregl-ctrl-top-right { top: calc(var(--tab-w) - 2px); }       /* the zoom buttons sit under that tab */
+
+/* ---------- shorthands (Ian, Nov 30) ---------- */
+.map-short { display: inline-block; min-width: 2.1em; margin-right: 4px; font-weight: var(--weight-semibold); color: var(--umber-muted); white-space: nowrap; }
+.map-choice:has(input:checked) .map-short { color: var(--color-accent); }
+.map-legend-title .map-short { min-width: 0; margin-right: 8px; color: var(--color-accent); }
+.map-values dt .map-short { min-width: 2.1em; text-transform: none; letter-spacing: 0; }
+
+/* ---------- numbers that hold still while the loop plays (Ian, Nov 30) ---------- */
+.map-num { display: inline-block; text-align: right; white-space: nowrap; }
+.map-num > span { display: inline-block; width: 0.64em; text-align: center; }
+.map-num > span.p { width: 0.3em; }
+
+/* ---------- the place search (Ian, Nov 30) ---------- */
+.mapapp .maplibregl-ctrl-group button.map-find-btn { display: flex; align-items: center; justify-content: center; color: var(--color-text); }
+.mapapp .maplibregl-ctrl-group button.map-find-btn[aria-expanded="true"] { background: var(--umber); color: var(--paper); }
+.map-find { position: fixed; z-index: 7; display: grid; gap: 6px; padding: 8px; font-size: 0.875rem; }
+.map-find[hidden], .map-find-list[hidden] { display: none; }
+.map-find-row { display: flex; gap: 6px; }
+.map-find input {
+  flex: 1 1 auto; min-width: 0; height: 36px; padding: 0 10px; border: 1px solid var(--color-rule-strong);
+  border-radius: 0; background: var(--paper-light); color: var(--color-text); font: inherit; -webkit-appearance: none; appearance: none;
+}
+.map-find-close { min-width: 36px; height: 36px; padding: 0; font-size: 1.25rem; }
+.map-find input::-webkit-search-cancel-button { -webkit-appearance: none; display: none; }   /* the box has its own × */
+.map-find-list { margin: 0; padding: 2px 0 0; list-style: none; max-height: min(50vh, 340px); overflow: auto; border-top: var(--rule); }
+.map-find-list li { display: flex; flex-direction: column; padding: 6px 8px; cursor: pointer; line-height: 1.3; }
+.map-find-list li[aria-selected="true"] { background: var(--paper-deep); box-shadow: inset 3px 0 0 var(--glass-blue); }
+.map-find-list li.map-find-note { cursor: default; color: var(--color-text-muted); }
+.map-find-label { font-weight: var(--weight-medium); }
+.map-find-detail { font-size: 0.75rem; color: var(--color-text-muted); }
+.map-find-foot { font-size: 0.6875rem; line-height: 1.35; color: var(--color-text-muted); }
+.map-find-foot a { color: inherit; }
+.map-panel-place { font-weight: var(--weight-semibold); }
+
+@media (max-width: 720px) {
+  .app-body { --tab-w: 26px; --tab-h: 44px; }
+  .map-drawer { --inset: 6px; }
+  .map-top .map-drawer { --inset: 8px; }
+  /* the time bar's tab sits at its right end, in a column the color bar leaves free */
+  .map-drawer-legend { margin-right: calc(var(--tab-h) + 6px); }
+  .map-drawer-legend > .map-tab { top: 0; height: 30px; }
+  .map-drawer[data-side="bottom"] > .map-tab { left: auto; right: 0; }
+  /* the chips show just the shorthand; the color bar's title names the layer */
+  .map-layers .map-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .map-layers .map-short { min-width: 0; margin: 0; color: inherit; font-weight: var(--weight-semibold); }
+  .map-layers .map-choice { justify-content: center; min-width: 42px; font-size: 0.875rem; }
+  .map-layers .map-choice:has(input:checked) .map-short { color: inherit; }
+  .map-find { padding: 6px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .map-drawer { transition: none; }
+  .map-drawer[data-tucked="true"] > .map-card > * { transition: none; }
 }

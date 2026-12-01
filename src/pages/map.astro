@@ -4,6 +4,7 @@
 import Base from "../layouts/Base.astro";
 import Credits from "../components/Credits.astro";
 import { MAP } from "../lib/map";
+import { LAYERS, type LayerId } from "../scripts/map/layers";
 import "../styles/map.css";
 
 const config = {
@@ -16,9 +17,10 @@ const config = {
   staleMin: MAP.stale_after_minutes,
 };
 // page: where each group's (i) leads (wishlist item 1, Nov 30); the legend title has one for the layer on screen.
-const groups = [
-  { name: "EcConus 2D", page: "/products/ecconus/", layers: [{ id: "echo_type", label: "Echo type" }, { id: "convectivity", label: "Convectivity" }] },
-  { name: "MRMS", page: "/products/ecconus/#the-raw-mrms-layers", layers: [{ id: "composite", label: "Reflectivity" }, { id: "precip_rate", label: "Precip rate" }, { id: "precip_flag", label: "Precip type" }] },
+// Each layer shows its shorthand (layers.ts) beside its name; phones show the shorthand alone.
+const groups: { name: string; page: string; layers: LayerId[] }[] = [
+  { name: "EcConus 2D", page: "/products/ecconus/", layers: ["echo_type", "convectivity"] },
+  { name: "MRMS", page: "/products/ecconus/#the-raw-mrms-layers", layers: ["composite", "precip_rate", "precip_flag"] },
 ];
 const INFO = `<svg class="map-info-icon" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="8" cy="8" r="6.6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 7.2v4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="8" cy="4.9" r="0.95" fill="currentColor"/></svg>`;
 const icon = {
@@ -26,6 +28,8 @@ const icon = {
   prev: `<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M4 3.5h2v11H4zM15 3.5v11L7 9z" fill="currentColor"/></svg>`,
   next: `<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M12 3.5h2v11h-2zM3 3.5v11L11 9z" fill="currentColor"/></svg>`,
   bar: `<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M4.5 6.75 9 11.25l4.5-4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  // the tabs that tuck the cards away (Ian, Nov 30)
+  bars: `<svg width="14" height="12" viewBox="0 0 14 12" aria-hidden="true"><path d="M2 2h10M2 6h10M2 10h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`,
 };
 ---
 <Base
@@ -37,13 +41,17 @@ const icon = {
   <div class="mapapp" data-state="loading" data-playing="false">
     <div id="map" class="mapapp-map"></div>
 
+    <!-- the site header's tab: the header starts tucked to a sliver (Ian, Nov 30); drawers.ts -->
+    <button id="map-site-tab" type="button" class="map-tab map-site-tab" aria-controls="site-header" aria-expanded="false" aria-label="Show the site menu" title="Show the site menu" set:html={icon.bars} />
+
     <div class="map-top">
+      <div class="map-drawer map-drawer-layers" data-drawer="layers" data-side="left">
       <form id="map-layers" class="map-card map-layers" aria-label="Map layer">
         {groups.map((g) => (
           <fieldset>
             <legend>{g.name}<a class="map-info" href={g.page} title={`About ${g.name}`} aria-label={`About ${g.name}`} set:html={INFO} /></legend>
-            {g.layers.map((l) => (
-              <label class="map-choice"><input type="radio" name="layer" value={l.id} /><span>{l.label}</span></label>
+            {g.layers.map((id) => (
+              <label class="map-choice" title={LAYERS[id].label}><input type="radio" name="layer" value={id} /><span class="map-short" set:html={LAYERS[id].short} /><span class="map-name">{LAYERS[id].label}</span></label>
             ))}
           </fieldset>
         ))}
@@ -63,14 +71,20 @@ const icon = {
           <label class="map-choice"><input type="radio" name="qc" value="on" /><span>On <span class="muted">(planned)</span></span></label>
         </fieldset>
       </form>
+      <button type="button" class="map-tab" aria-controls="map-layers" aria-expanded="true" aria-label="Hide the layer menu" set:html={icon.bars} />
+      </div>
       <p id="map-banner" class="map-banner" role="status" hidden></p>
     </div>
 
     <aside id="map-panel" class="map-card map-panel" aria-labelledby="map-panel-h" hidden></aside>
 
     <div class="map-bottom">
-      <div id="map-legend" class="map-card map-legend" aria-label="Legend"></div>
-      <div class="map-card map-timebar">
+      <div class="map-drawer map-drawer-legend" data-drawer="legend" data-side="left">
+        <div id="map-legend" class="map-card map-legend" aria-label="Legend"></div>
+        <button type="button" class="map-tab" aria-controls="map-legend" aria-expanded="true" aria-label="Hide the color bar" set:html={icon.bars} />
+      </div>
+      <div class="map-drawer map-drawer-time" data-drawer="time" data-side="bottom">
+      <div id="map-timebar" class="map-card map-timebar">
         <form id="map-save" class="map-save" hidden aria-labelledby="map-save-h">
           <p id="map-save-h" class="map-save-head">Save the map as it looks now <span class="muted">(this view, with the time, color bar and logo)</span></p>
           <div class="map-row map-save-row">
@@ -145,8 +159,34 @@ const icon = {
         </div>
         <p id="map-summary" class="map-summary" aria-live="polite"></p>
       </div>
+      <button type="button" class="map-tab" aria-controls="map-timebar" aria-expanded="true" aria-label="Hide the time controls" set:html={icon.bars} />
+      </div>
     </div>
+
+    <!-- the place search (Ian, Nov 30), beside the magnifier under the zoom buttons; findbox.ts -->
+    <form id="map-find" class="map-card map-find" role="search" aria-label="Find a place" hidden>
+      <div class="map-find-row">
+        <input id="map-find-q" type="search" enterkeyhint="go" autocomplete="off" autocapitalize="off" spellcheck="false"
+          placeholder="Town, ZIP code or lat, lon" aria-label="Town and state, ZIP code, or latitude and longitude"
+          role="combobox" aria-expanded="false" aria-controls="map-find-list" aria-autocomplete="list" />
+        <button type="button" class="map-btn map-find-close" aria-label="Close the search">×</button>
+      </div>
+      <ul id="map-find-list" class="map-find-list" role="listbox" aria-label="Matches" hidden></ul>
+      <p class="map-find-foot">Pins the point. Places from <a href="https://www.geonames.org/">GeoNames</a>, ZIP codes from the U.S. Census Bureau.</p>
+    </form>
   </div>
+  <!-- tucked cards stay tucked from the first paint (drawers.ts) -->
+  <script is:inline>
+    try {
+      const s = JSON.parse(localStorage.getItem("precip-map-drawers") || "{}");
+      for (const k of ["layers", "legend", "time"]) {
+        const d = s[k] && document.querySelector('.map-drawer[data-drawer="' + k + '"]');
+        if (!d) continue;
+        if (d.dataset.side === "bottom") d.style.setProperty("--drawer-h", d.firstElementChild.offsetHeight + "px");
+        d.dataset.tucked = "true";
+      }
+    } catch (e) { /* storage refused: all out */ }
+  </script>
 
   <dialog id="map-about" class="map-about" aria-labelledby="map-about-h">
     <div class="map-about-head">
@@ -158,12 +198,13 @@ const icon = {
 
       <h3>Layers</h3>
       <ul>
-        <li><strong>Echo type</strong> (<a href="/products/ecconus/">EcConus</a> 2D): ECCO’s stratiform, mixed and convective classes, from EccoPy 2D on each MRMS composite.</li>
-        <li><strong>Convectivity</strong>: ECCO’s texture-based convectivity, from 0 (stratiform) to 1 (convective). The color breaks at 0.4 and 0.5 are the class thresholds.</li>
-        <li><strong>Reflectivity</strong>: the MRMS composite, the strongest reflectivity in each column, from −10 to 70 dBZ.</li>
-        <li><strong>Precip rate</strong>: MRMS PrecipRate, 0.1 to 100 mm/h on a logarithmic scale.</li>
-        <li><strong>Precip type</strong>: MRMS PrecipFlag, the precipitation type at the surface.</li>
+        <li><strong>Echo type</strong>, EC for echo class (<a href="/products/ecconus/">EcConus</a> 2D): ECCO’s stratiform, mixed and convective classes, from EccoPy 2D on each MRMS composite.</li>
+        <li><strong>Convectivity</strong>, C<sub>v</sub>: ECCO’s texture-based convectivity, from 0 (stratiform) to 1 (convective). The color breaks at 0.4 and 0.5 are the class thresholds.</li>
+        <li><strong>Reflectivity</strong>, Z<sub>h</sub>: the MRMS composite, the strongest reflectivity in each column, from −10 to 70 dBZ.</li>
+        <li><strong>Precip rate</strong>, PR: MRMS PrecipRate, 0.1 to 100 mm/h on a logarithmic scale.</li>
+        <li><strong>Precip type</strong>, PT: MRMS PrecipFlag, the precipitation type at the surface.</li>
       </ul>
+      <p>On phones the layer buttons show just these short names; the color bar’s title names the layer on screen.</p>
 
       <h3>Reading the map</h3>
       <ul>
@@ -171,6 +212,8 @@ const icon = {
         <li>A light wash marks areas no radar covers. Inside coverage, a blank map means no echo.</li>
         <li>Zoomed out, each pixel shows the strongest value (or the most convective class) in the area it covers, so storms don’t vanish at the national view. Zoom in for full resolution, about 1 km.</li>
         <li>Hover over the map (or tap it) for the values at a point. Click or tap to pin the point and see its history over the loop.</li>
+        <li>To pin a place by name, use the magnifier under the zoom buttons: type a town and state (“Fort Collins, CO”), a ZIP code, or a latitude and longitude (“40.59, -105.08”). The search runs in your browser on a list of U.S. places of 500 or more people and the Census Bureau’s ZIP code areas; nothing you type is sent anywhere.</li>
+        <li>For a clean view, the tab with three bars on each card slides it to the edge of the map, and a second click brings it back; <kbd>H</kbd> does all three at once, and this browser remembers which are tucked away. The tab at the top right opens the site’s menu.</li>
         <li>The 6 h and 48 h loops skip frames to stay quick: every 6 minutes and every 30 minutes. For every frame of any 2 hours in the last 48, use <strong>Pick time</strong>, or pause a long loop and switch to 2 h.</li>
         <li>Some layers offer two color sets; the switch beside the legend title swaps them, and this browser remembers the choice.</li>
         <li>Coastlines and the shores of the big lakes are the slate lines over the radar; state and country borders are the brown ones.</li>
@@ -183,12 +226,12 @@ const icon = {
       <ul class="map-keys">
         <li><kbd>Space</kbd> or <kbd>K</kbd> play or pause</li>
         <li><kbd>,</kbd> and <kbd>.</kbd> (or <kbd>J</kbd> and <kbd>L</kbd>) step back and forward</li>
-        <li><kbd>N</kbd> newest frame · <kbd>T</kbd> pick a time · <kbd>S</kbd> save · <kbd>1</kbd>–<kbd>5</kbd> layers · <kbd>R</kbd> radar sites · <kbd>Esc</kbd> close the point panel · <kbd>?</kbd> this help</li>
+        <li><kbd>N</kbd> newest frame · <kbd>T</kbd> pick a time · <kbd>S</kbd> save · <kbd>1</kbd>–<kbd>5</kbd> layers · <kbd>R</kbd> radar sites · <kbd>/</kbd> find a place · <kbd>H</kbd> hide or show the cards · <kbd>Esc</kbd> close the point panel · <kbd>?</kbd> this help</li>
         <li>With the map focused, arrow keys move it and <kbd>+</kbd> and <kbd>−</kbd> zoom.</li>
       </ul>
 
       <h3 id="map-about-credits">Data and credits</h3>
-      <p>Radar data are NOAA MRMS mosaics, processed here; they aren’t original NOAA data, and NOAA doesn’t endorse these products. Echo type and convectivity come from the ECCO algorithm, run with <a href="https://github.com/iancornejo/EccoPy">EccoPy</a> (full citations on the <a href="/products/ecconus/">EcConus page</a>). The basemap is OpenStreetMap data (© OpenStreetMap contributors, ODbL) drawn with Protomaps, or Natural Earth (public domain) if that can’t load. Shaded relief, when on, comes from the Terrain Tiles open dataset on AWS (Mapzen; SRTM, GMTED2010, ETOPO1, USGS 3DEP and others). The radar sites’ status comes from the National Weather Service API (<a href="https://www.weather.gov/documentation/services-web-api">api.weather.gov</a>) and, for Canada’s radars, from the feed of new radar images on Environment and Climate Change Canada’s MSC Datamart (Data Source: Environment and Climate Change Canada, under its <a href="https://eccc-msc.github.io/open-data/licence/readme_en/">Data Servers End-use Licence</a>); the server reads both every 10 minutes. The map runs on MapLibre GL JS, and its labels use the Geom typeface (SIL Open Font License). Saved videos are made with <a href="https://github.com/Vanilagy/mediabunny">Mediabunny</a> (Mozilla Public License 2.0) and GIFs with <a href="https://github.com/mattdesl/gifenc">gifenc</a> (MIT).</p>
+      <p>Radar data are NOAA MRMS mosaics, processed here; they aren’t original NOAA data, and NOAA doesn’t endorse these products. Echo type and convectivity come from the ECCO algorithm, run with <a href="https://github.com/iancornejo/EccoPy">EccoPy</a> (full citations on the <a href="/products/ecconus/">EcConus page</a>). The basemap is OpenStreetMap data (© OpenStreetMap contributors, ODbL) drawn with Protomaps, or Natural Earth (public domain) if that can’t load. Shaded relief, when on, comes from the Terrain Tiles open dataset on AWS (Mapzen; SRTM, GMTED2010, ETOPO1, USGS 3DEP and others). The radar sites’ status comes from the National Weather Service API (<a href="https://www.weather.gov/documentation/services-web-api">api.weather.gov</a>) and, for Canada’s radars, from the feed of new radar images on Environment and Climate Change Canada’s MSC Datamart (Data Source: Environment and Climate Change Canada, under its <a href="https://eccc-msc.github.io/open-data/licence/readme_en/">Data Servers End-use Licence</a>); the server reads both every 10 minutes. The place search uses place names from <a href="https://www.geonames.org/">GeoNames</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>; U.S. places of 500 or more people) and the U.S. Census Bureau’s ZIP Code Tabulation Areas (2022 Gazetteer), trimmed to the map’s area. The map runs on MapLibre GL JS, and its labels use the Geom typeface (SIL Open Font License). Saved videos are made with <a href="https://github.com/Vanilagy/mediabunny">Mediabunny</a> (Mozilla Public License 2.0) and GIFs with <a href="https://github.com/mattdesl/gifenc">gifenc</a> (MIT).</p>
     </div>
     <Credits ids={["mrms", "ecco", "eccopy"]} />
   </dialog>

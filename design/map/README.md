@@ -89,6 +89,38 @@ fade, each frame fully loaded first, while the rest of the page is held still (`
 - Sizes on the long side: PNG up to 2560 px, video 1920, GIF 960. Overlays scale with the
   output but never below their size on screen.
 
+## Place search: `public/map/geo/`
+
+The magnifier under the zoom buttons pins a place by name (Ian, Nov 30): a town and state, a
+ZIP code, or a latitude and longitude in most of the usual ways of writing one. The matching is
+`src/scripts/map/find.ts` (no imports, so `node find.ts` can test it); the box is `findbox.ts`.
+Two files hold the data, loaded only when someone opens the search, and nothing typed leaves the
+browser:
+
+- `places-v1.json` (about 270 KB gzipped): 21,400 U.S. places of 500 or more people inside the
+  MRMS grid, from GeoNames' cities500 (CC BY 4.0, credited in About), most populous first, so the
+  search ranks by order alone. "St." and "Saint", "Ft." and "Fort", "Mt." and "Mount" match either way.
+- `zips-v1.json` (about 250 KB gzipped): 33,300 ZIP Code Tabulation Areas from the Census
+  Bureau's 2022 Gazetteer (public domain), at their internal points. ZCTAs leave out P.O.-box and
+  single-building ZIP codes; the search says so.
+
+```sh
+pip install geonamescache==3.0.2
+npm pack us-zips@2022.9.1        # in a scratch folder
+python design/map/places.py path/to/us-zips-2022.9.1.tgz
+```
+
+Bump `-v1` (here and in `findbox.ts`) when the content changes, so browsers don't keep an old copy.
+
+## Tucking the cards away
+
+Each card (the layer menu, the color bar, the time bar) has a three-bar tab (Ian, Nov 30;
+`src/scripts/map/drawers.ts`). It slides the card to its edge of the map, leaving a sliver and the
+tab; `H` does all three. Which are tucked is remembered per browser, applied by an inline script
+in `map.astro` before the first paint. The site header starts tucked to a sliver on every visit,
+with its own tab at the top right, above the zoom buttons. The map's corner controls (the scale,
+the credits) ride above whatever still shows along the bottom (`updateBottomInsets` in `main.ts`).
+
 ## Testing locally
 
 `astro dev` (or `astro build && astro preview`), then open
