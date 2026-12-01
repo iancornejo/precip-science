@@ -49,11 +49,11 @@ export const rainRate = (code: number) => 0.1 * 10 ** ((code - 1) / 60);
  */
 export interface Reading { text: string; value: number | null; code: number; pre?: string; num?: string; unit?: string }
 
-/** The number slot's width in em for each numeric layer: its widest value in fixed digits (0.64 em, a point 0.3 em). */
+/** The number slot's width in em for each numeric layer: its widest usual value in fixed digits (0.64 em, a point 0.3 em). */
 export const NUM_WIDTH: Partial<Record<LayerId, number>> = {
   composite: 2.86,        // −30.0
   convectivity: 2.22,     // 0.62
-  precip_rate: 2.56,      // 0.25, 2.5, 23, 100, and the code's ceiling, 1412
+  precip_rate: 2.22,      // 0.25, 2.5, 23, 100 (the code's ceiling, 1412, would push its units a little)
 };
 
 export function describe(layer: LayerId, code: number): Reading {

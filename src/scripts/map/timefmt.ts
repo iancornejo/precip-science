@@ -33,22 +33,22 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&l
 
 /**
  * Geom has no tabular figures: wrap each digit so a changing number doesn't jitter (base.css
- * .fixed-digits). `slots` pads on the left with blank digit-wide slots, so "9" and "10" take
- * the same room and what follows them stays put (Ian, Nov 30).
+ * .fixed-digits). Numbers stay left-aligned; `slots` adds blank digit-wide slots after them, so
+ * "9" takes the room of "10" and the units that follow keep their place (Ian, Nov 30).
  */
 export function fixedDigits(s: string, slots = 0): string {
   const pad = Math.max(0, slots - s.replace(/[^0-9]/g, "").length);
-  return "<span></span>".repeat(pad) + s.replace(/[0-9]/g, (d) => `<span>${d}</span>`);
+  return s.replace(/[0-9]/g, (d) => `<span>${d}</span>`) + "<span></span>".repeat(pad);
 }
 const fixed = (s: string, slots = 0) => `<span class="fixed-digits">${fixedDigits(s, slots)}</span>`;
+const BLANK = `<span class="fixed-digits"><span></span></span>`;    // one digit's width
 
-/**
- * The local clock with steady digits. With `pad`, "␣9:58 AM MST" takes the room of "10:02 AM MST"
- * (mid-line, after the UTC time); without, it starts a line cleanly (the phone's second line).
- */
-export function localClockHtml(t: number, pad = true): string {
-  return localFmt.formatToParts(new Date(t)).map((p) =>
-    p.type === "hour" ? fixed(p.value, pad ? 2 : 0) : p.type === "minute" ? fixed(p.value) : esc(p.value)).join("");
+/** The local clock with steady digits, left-aligned: "9:58␣ AM MST", so AM and the zone sit where they do after "10:02". */
+export function localClockHtml(t: number): string {
+  const parts = localFmt.formatToParts(new Date(t));
+  const short = parts.find((p) => p.type === "hour")?.value.length === 1;
+  return parts.map((p) =>
+    p.type === "hour" ? fixed(p.value) : p.type === "minute" ? fixed(p.value) + (short ? BLANK : "") : esc(p.value)).join("");
 }
 
 /** "3 min ago", "1 h 20 min ago". */
@@ -61,7 +61,7 @@ export function ago(t: number, now = Date.now()): string {
   return m ? `${h} h ${m} min ago` : `${h} h ago`;
 }
 
-/** ago() with steady digits; `pad` gives hours and minutes two slots each, for a line that changes every frame. */
+/** ago() with steady digits; `pad` gives hours and minutes two slots each (left-aligned), for a line that changes every frame. */
 export function agoHtml(t: number, now = Date.now(), pad = false): string {
   const min = Math.max(0, Math.round((now - t) / 60e3));
   const n = (v: number) => fixed(String(v), pad ? 2 : 0);
@@ -77,13 +77,14 @@ export function agoHtml(t: number, now = Date.now(), pad = false): string {
  * every frame with `withDate` (a loop that reaches back past midnight UTC), so the line keeps
  * one shape as it plays.
  */
-export function stamp(t: number, now = Date.now(), withDate = false): { html: string; text: string; local: string; localHtml: string; localLineHtml: string } {
+export function stamp(t: number, now = Date.now(), withDate = false): { html: string; text: string; local: string; localHtml: string } {
   const showDay = withDate || utcDay(t) !== utcDay(now);
   const d = new Date(t);
   const day = showDay ? `${utcDay(t)}, ` : "";
-  const dayHtml = showDay ? `${MONTHS[d.getUTCMonth()]} ${fixed(String(d.getUTCDate()), 2)}, ` : "";
+  const date = d.getUTCDate();
+  const dayHtml = showDay ? `${MONTHS[d.getUTCMonth()]} ${fixed(String(date))},${date < 10 ? BLANK : ""} ` : "";
   const text = `${day}${utcClock(t)} UTC · ${localClock(t)}`;
   const localHtml = localClockHtml(t);
   const html = `${dayHtml}${fixed(utcClock(t))} UTC<span class="map-local"> · ${localHtml}</span>`;
-  return { html, text, local: localClock(t), localHtml, localLineHtml: localClockHtml(t, false) };
+  return { html, text, local: localClock(t), localHtml };
 }

@@ -97,7 +97,7 @@ function describeSeries(name: string, series: Series, fmt: (v: number) => string
   return `${name} over the last ${windowLabel}: ${fmt(vals[0].v)} at ${utcClock(vals[0].t)} UTC, ${fmt(vals[vals.length - 1].v)} at ${utcClock(vals[vals.length - 1].t)} UTC, highest ${fmt(max.v)} at ${utcClock(max.t)} UTC.`;
 }
 
-/** A number in a fixed-width, right-aligned slot, so its units don't jump as it changes (Ian, Nov 30). */
+/** A number left-aligned in a fixed-width slot, so it and its units each keep their place as it changes (Ian, Nov 30). */
 export function numHtml(layer: LayerId, num: string): string {
   const w = NUM_WIDTH[layer];
   const cells = num.replace(/[0-9−.]/g, (c) => (c === "." ? `<span class="p">.</span>` : `<span>${c}</span>`));

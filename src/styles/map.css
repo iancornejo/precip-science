@@ -433,8 +433,10 @@ a.map-btn { text-decoration: none; }
 .map-legend-title .map-short { min-width: 0; margin-right: 8px; color: var(--color-accent); }
 .map-values dt .map-short { min-width: 2.1em; text-transform: none; letter-spacing: 0; }
 
-/* ---------- numbers that hold still while the loop plays (Ian, Nov 30) ---------- */
-.map-num { display: inline-block; text-align: right; white-space: nowrap; }
+/* ---------- numbers that hold still while the loop plays (Ian, Nov 30) ----------
+   Left-aligned in a slot as wide as the layer's widest value, so the number starts in one place
+   and its units (or class) start in another, whatever the value. */
+.map-num { display: inline-block; text-align: left; white-space: nowrap; }
 .map-num > span { display: inline-block; width: 0.64em; text-align: center; }
 .map-num > span.p { width: 0.3em; }
 

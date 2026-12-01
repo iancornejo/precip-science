@@ -547,7 +547,7 @@ function updateTimeUi() {
   }
   const s = stamp(f.t, Date.now(), loopWithDate());
   ui.time.innerHTML = s.html;
-  localLine = s.localLineHtml;
+  localLine = s.localHtml;
   ui.slider.setAttribute("aria-valuetext", `${s.text}, frame ${state.idx + 1} of ${n}`);
   const latest = store.latest(state.layer);
   const isLatest = latest && f.t === latest.t;
@@ -676,7 +676,7 @@ async function prefetch(frames: Frame[]) {
     for (let x = a.x; x <= c.x; x++) for (let y = a.y; y <= c.y; y++) jobs.push(tileBytes(f.url, z, x, y).catch(() => null));
     await Promise.all(jobs);
     done++;
-    if (token === playToken) ui.loading.innerHTML = `Loading frames <span class="fixed-digits">${fixedDigits(String(done), String(frames.length).length)}/${fixedDigits(String(frames.length))}</span>`;
+    if (token === playToken) ui.loading.innerHTML = `Loading frames <span class="fixed-digits">${fixedDigits(`${done}/${frames.length}`)}</span>`;
   }));
   if (token === playToken) ui.loading.hidden = true;
 }
