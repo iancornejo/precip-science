@@ -9,11 +9,11 @@ summary: >-
   States: each spot's heaviest rain period, mapped by its duration and average rain rate.
 facts:
   - label: Input
-    value: MRMS rain rate, summed into hourly totals
+    value: MRMS hourly precipitation (gauge-corrected Pass 2) and precipitation type
   - label: Method
     value: Rain periods after Cornejo et al. (2024)
   - label: Window
-    value: The last 48 hours, refreshed with each new rain-rate frame
+    value: The last 48 hours, a new map every hour
 credits: [mrms, intensity-duration]
 ---
 
@@ -23,12 +23,13 @@ Heavy rain comes from rain that is intense, long-lasting or both. This product m
 
 ## How it works
 
-- MRMS rain rates, published every 2 minutes, are summed into hourly totals.
+- Each hour's total comes from MRMS's gauge-corrected hourly precipitation (Pass 2), and MRMS's precipitation type splits it into rain and snow.
 - A rain period is a run of hours with at least 0.25 mm each, allowing a single dry hour inside it.
-- A period's total divided by its length gives its average rain rate. The period with the most rain goes on a 4 × 4 color grid of duration against average rate.
+- A period's total divided by its length gives its average rate. The period with the most rain goes on a 4 × 4 color grid: durations of up to 6, 6–12, 12–24 and 24–48 hours, and average rates split at 2.5, 7.5 and 12.5 mm/h (0.5, 1 and 2.5 mm/h of liquid equivalent for snow).
+- Rain, Snow and All views each run on their own part of the precipitation, so a storm that turns from rain to snow shows each part in its own view. Each map comes with the window's total.
 
-The method comes from a study of extreme mei-yu rainfall over Taiwan (Cornejo et al. 2024). The class limits will be set for the United States first, with a snow version to follow.
+The method comes from a study of extreme mei-yu rainfall over Taiwan (Cornejo et al. 2024). The limits above are set for the United States as a whole; limits relative to each place's own climate may come later.
 
 ## Where it stands
 
-Planned next. Outlines will mark rain that's still going, and pinning a point on the map will list every rain period there, with the mapped one highlighted.
+Planned next. Pinning a point on the map will list every rain period there, with the mapped one highlighted.
