@@ -76,6 +76,13 @@ fieldset:disabled .map-choice { cursor: default; }
   text-transform: uppercase; color: var(--color-accent);
 }
 .map-panel-close { min-width: 32px; height: 32px; padding: 0; font-size: 1.25rem; line-height: 1; }
+.map-panel-btns { display: inline-flex; gap: 6px; }
+.map-panel-fold { min-width: 32px; height: 32px; padding: 0; }
+.map-panel-fold svg { transition: transform 160ms ease; transform: rotate(180deg); }
+/* folded: the heading and the place line only (Ian, Dec 2) */
+.map-panel[data-folded="true"] .map-panel-fold svg { transform: none; }
+.map-panel[data-folded="true"] > :not(.map-panel-head):not(.map-panel-where) { display: none; }
+.map-panel[data-folded="true"] .map-panel-where { margin-bottom: 0; }
 .map-panel-where { margin: 2px 0 10px; font-size: 0.875rem; line-height: 1.45; }
 .map-values { display: grid; gap: 4px; margin: 0; }
 .map-values div { display: grid; grid-template-columns: 8rem minmax(0, 1fr); gap: 8px; align-items: baseline; }
@@ -558,3 +565,11 @@ a.map-btn { text-decoration: none; }
   .map-timebar[data-mode="windows"] #map-latest { padding-inline: 4px; }
 }
 .map-timebar[data-mode="windows"] .map-row-opts { display: none; }   /* nothing left on it for ID and P48 */
+@media (max-width: 720px) {
+  /* The matrix legend fits its matrix instead of spanning the screen, its switches on one line (Ian, Dec 2). */
+  .map-drawer-legend:has(.map-legend[data-kind="matrix"]) { align-self: flex-start; }
+  .map-legend[data-kind="matrix"] { display: block; width: 16rem; max-width: 100%; }
+  .map-legend[data-kind="matrix"] .map-legend-head { gap: 4px 6px; }
+  .map-legend[data-kind="matrix"] .map-matrix-note { max-width: none; }
+  .map-panel-fold, .map-panel-close { min-width: 36px; height: 36px; }
+}

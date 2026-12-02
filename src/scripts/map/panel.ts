@@ -113,6 +113,9 @@ export function numHtml(layer: LayerId, num: string): string {
   return `<span class="map-num"${w ? ` style="width:${w}em"` : ""}>${cells}</span>`;
 }
 
+const FOLD_KEY = "precip-map-panel";
+const CHEVRON = `<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M4.5 6.75 9 11.25l4.5-4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+
 export class PointPanel {
   lon = 0;
   lat = 0;
@@ -122,7 +125,25 @@ export class PointPanel {
   private seriesKey = "";
   private seriesData: { conv: Series; rate: Series } | null = null;
 
-  constructor(private el: HTMLElement, private onClose: () => void) {}
+  /** Folded to its first lines, so the map shows (Ian, Dec 2: on phones the values covered the legend). */
+  private folded = false;
+
+  constructor(private el: HTMLElement, private onClose: () => void) {
+    try { this.folded = localStorage.getItem(FOLD_KEY) === "folded"; } catch { /* none */ }
+  }
+
+  private setFolded(folded: boolean) {
+    this.folded = folded;
+    this.el.dataset.folded = String(folded);
+    const b = this.el.querySelector<HTMLButtonElement>(".map-panel-fold");
+    if (b) {
+      const label = folded ? "Show the values" : "Hide the values";
+      b.setAttribute("aria-expanded", String(!folded));
+      b.setAttribute("aria-label", label);
+      b.title = label;
+    }
+    try { localStorage.setItem(FOLD_KEY, folded ? "folded" : "open"); } catch { /* none */ }
+  }
 
   get visible() { return !this.el.hidden; }
 
@@ -168,7 +189,10 @@ export class PointPanel {
     this.el.innerHTML = `
       <div class="map-panel-head">
         <h2 id="map-panel-h">${pinned ? "Pinned point" : "Under the pointer"}</h2>
-        <button type="button" class="map-btn map-panel-close" aria-label="Close the point panel">×</button>
+        <span class="map-panel-btns">
+          <button type="button" class="map-btn map-panel-fold" aria-expanded="${!this.folded}" aria-label="${this.folded ? "Show" : "Hide"} the values" title="${this.folded ? "Show" : "Hide"} the values">${CHEVRON}</button>
+          <button type="button" class="map-btn map-panel-close" aria-label="Close the point panel">×</button>
+        </span>
       </div>
       <p class="map-panel-where">${this.place ? `<span class="map-panel-place">${esc(this.place)}</span>` : ""}<span>${latlon(lon, lat)}</span> <span class="muted">${ctx.when ?? stamp(ctx.t, Date.now(), ctx.withDate).html}</span></p>
       ${pinned ? `<div class="map-panel-tabs" role="tablist" aria-label="Point details">
@@ -183,6 +207,8 @@ export class PointPanel {
         : `<p class="muted">Click or tap the map to pin a point and see its last ${esc(ctx.windowLabel)}.</p>`}</div>`;
     this.el.dataset.pinned = String(pinned);
     this.el.dataset.tab = tab;
+    this.el.dataset.folded = String(this.folded);
+    this.el.querySelector(".map-panel-fold")?.addEventListener("click", () => this.setFolded(!this.folded));
     this.el.querySelectorAll<HTMLButtonElement>(".map-panel-tabs [role=tab]").forEach((b) =>
       b.addEventListener("click", () => {
         this.el.dataset.tab = b.dataset.tab!;

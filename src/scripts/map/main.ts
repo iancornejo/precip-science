@@ -657,6 +657,7 @@ function scheduleSummary() {
 }
 
 function renderLegend() {
+  ui.legend.dataset.kind = pal(state.layer).legend.kind;     // phones fit the matrix card to its matrix (map.css)
   ui.legend.innerHTML = legendHtml(LAYERS[state.layer].title, pal(state.layer), paletteChoices(state.layer), LAYERS[state.layer].page,
     LAYERS[state.layer].short, viewOf(state.layer) ?? undefined, family(state.layer) === "qpe48" ? state.precip : undefined)
     + (radars?.legendHtml() ?? "");
