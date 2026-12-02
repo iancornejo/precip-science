@@ -2,82 +2,86 @@
  "note": "Drafts for D61 (Dec 2): columns are durations 0-6, 6-12, 12-24, 24-48 h; rows rates light to dark.",
  "rain": {
   "hues_cam02": [
-   350,
-   110,
-   280,
-   160
+   70,
+   140,
+   260,
+   340
   ],
   "colors": [
    [
-    "#fecfe2",
-    "#f589c0",
-    "#d8479b",
-    "#a90e74"
+    "#f8b560",
+    "#dc8b0c",
+    "#ac6b05",
+    "#804e01"
    ],
    [
-    "#dde3a5",
-    "#afb94a",
-    "#858e03",
-    "#5f6602"
+    "#93da8b",
+    "#4fbb50",
+    "#139629",
+    "#026f19"
    ],
    [
-    "#dedaff",
-    "#b0a7fe",
-    "#8972fe",
-    "#6642dd"
+    "#b0c6fe",
+    "#7da1fd",
+    "#4b78f9",
+    "#2751de"
    ],
    [
-    "#b8eccc",
-    "#50cb92",
-    "#189f6a",
-    "#09724b"
+    "#fea5e0",
+    "#eb6cc8",
+    "#cc32ab",
+    "#9d0d83"
    ]
   ],
   "worst_pair": [
-   7.595655769035088,
+   4.96502331540072,
+   "protan"
+  ],
+  "closest_to_basemap": [
+   5.658245332877465,
    "deutan"
   ]
  },
  "snow": {
   "hues_cam02": [
-   170,
-   212,
-   254,
-   314
+   176,
+   236,
+   272,
+   326
   ],
   "colors": [
    [
-    "#caeedd",
-    "#80d0b1",
-    "#10b087",
-    "#078465"
+    "#c9eee0",
+    "#7dd0b7",
+    "#14af90",
+    "#0e846c"
    ],
    [
-    "#ccebf2",
-    "#83cbd9",
-    "#14aabe",
-    "#0a8090"
+    "#d3e8fa",
+    "#94c5e8",
+    "#45a3da",
+    "#157caf"
    ],
    [
-    "#dae5fd",
-    "#a4bfef",
-    "#6b9ae6",
-    "#3973ce"
+    "#e2e2ff",
+    "#b5b9f2",
+    "#8a8fea",
+    "#6466d3"
    ],
    [
-    "#f5dbf9",
-    "#d9aae7",
-    "#be78d7",
-    "#9c49bb"
+    "#fbd9f5",
+    "#e2a7de",
+    "#c972c9",
+    "#a643aa"
    ]
   ],
   "worst_pair": [
-   1.6299447238868725,
-   "tritan"
+   1.5570687116092636,
+   "deutan"
   ],
   "worst_pair_without_tritan": [
-   1.8141590740714957,
-   "protan"
+   1.5570687116092636,
+   "deutan"
   ]
  },
  "original": {
@@ -109,6 +113,10 @@
   ],
   "worst_pair": [
    1.0893984493397724,
+   "protan"
+  ],
+  "closest_to_basemap": [
+   0.9660045236624679,
    "protan"
   ]
  }

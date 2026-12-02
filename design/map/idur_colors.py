@@ -55,14 +55,19 @@ def _rgb(h: str):
     return tuple(int(h[i:i + 2], 16) for i in (1, 3, 5))
 
 
-def matrix_palette(view: str) -> dict:
+# The color-blind-safe matrix (design/map/idur_cvd.py, Dec 2), the default for all three views since
+# Ian chose it that day; his own colors stay on the legend's switch as "Legacy".
+CVD_HEX = json.loads((Path(__file__).resolve().parent / "idur_cvd.json").read_text())["rain"]["colors"]
+
+
+def matrix_palette(view: str, which: str = "cvd") -> dict:
     lut, colors = _base(), []
     for code in range(1, 17):
         col, row = divmod(code - 1, 4)
-        h = _hex(MATRIX_RGB[col][row])
+        h = CVD_HEX[col][row] if which == "cvd" else _hex(MATRIX_RGB[col][row])
         colors.append(h)
         lut[code] = (*_rgb(h), 255)
-    return {"label": "Ian's", "lut": _lut_hex(lut),
+    return {"label": "Color-blind safe" if which == "cvd" else "Legacy", "lut": _lut_hex(lut),
             "legend": {"kind": "matrix", "cols": DURATION_EDGES_H, "rows": RATE_EDGES[view], "colors": colors,
                        "colUnits": "h", "rowUnits": "mm/h", "rowNote": "liquid equivalent" if view == "snow" else ""}}
 
@@ -83,7 +88,7 @@ def qpe_palette() -> dict:
 def layers() -> dict:
     out = {}
     for v in ("all", "rain", "snow"):
-        out[f"idur_{v}"] = {"default": "ian", "palettes": {"ian": matrix_palette(v)}}
+        out[f"idur_{v}"] = {"default": "cvd", "palettes": {"cvd": matrix_palette(v, "cvd"), "legacy": matrix_palette(v, "legacy")}}
         out[f"qpe48_{v}"] = {"default": "ian", "palettes": {"ian": qpe_palette()}}
     return out
 

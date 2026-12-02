@@ -702,6 +702,8 @@ async function setPrecip(u: PrecipUnits) {
 /** The legend's color switch: the same frame, recolored. */
 async function setPalette(id: string) {
   state.pal[state.layer] = id;
+  const fam = family(state.layer);                  // S20: one choice for Rain, Snow and All
+  if (fam === "idur") for (const v of ["all", "rain", "snow"]) state.pal[`idur_${v}` as LayerId] = id;
   savePalettes();
   renderLegend();
   const f = current();

@@ -10,12 +10,7 @@ import re
 from pathlib import Path
 
 PAGE = Path(__file__).resolve().parents[2] / "src/data/products/intensity-duration.md"
-MATRIX = [   # Ian's colors: hue by duration column, light to dark by rate row
-    ["#ccdcf1", "#8badda", "#2d8ac0", "#0a7caf"],
-    ["#fbebd1", "#f4c58e", "#eb9448", "#de5a06"],
-    ["#e0f3d5", "#b3da97", "#81c758", "#32ba23"],
-    ["#edd1e1", "#d98eb3", "#c34385", "#9c005b"],
-]
+MATRIX = [["#f8b560", "#dc8b0c", "#ac6b05", "#804e01"], ["#93da8b", "#4fbb50", "#139629", "#026f19"], ["#b0c6fe", "#7da1fd", "#4b78f9", "#2751de"], ["#fea5e0", "#eb6cc8", "#cc32ab", "#9d0d83"]]   # the map's default, color-blind-safe matrix (Dec 2)
 DUR = [0, 6, 12, 24, 48]
 RATE = [0, 2.5, 7.5, 12.5]
 UMBER, MUTED, LINE = "#2e241d", "#7a6f66", "#b8ab9c"

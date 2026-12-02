@@ -26,6 +26,8 @@ from colorspacious import cspace_convert
 HERE = Path(__file__).resolve().parent
 SIMS = [("normal", None), ("deutan", "deuteranomaly"), ("protan", "protanomaly"), ("tritan", "tritanomaly")]
 PAPER = np.array([0xF3, 0xEC, 0xDE]) / 255
+# the basemap under the matrix colors (src/scripts/map/basemap.ts): land, deeper land, water, roads
+BASEMAP = np.array([[0xF3, 0xEC, 0xDE], [0xED, 0xE3, 0xD1], [0xCB, 0xD3, 0xDE], [0xCB, 0xBB, 0xA6]]) / 255
 
 ORIGINAL = [   # Ian's notebook colors: columns (durations) by rows (rates, light to dark)
     [(0.801, 0.863, 0.945), (0.547, 0.68, 0.855), (0.176, 0.543, 0.754), (0.039, 0.486, 0.688)],
@@ -52,14 +54,18 @@ def sim_lab(rgb, cvd):
     return cspace_convert(rgb, "sRGB1", "CAM02-UCS")
 
 
-def worst(colors, sims=None) -> tuple[float, str]:
-    """The smallest distance between any two of the 16 colors, over the simulations."""
+def worst(colors, sims=None, against_base=False) -> tuple[float, str]:
+    """The smallest distance between any two of the 16 colors (or, with against_base, between any
+    color and the basemap's), over the simulations."""
     flat = np.array([c for col in colors for c in col])
     best = (1e9, "")
     for name, cvd in sims or SIMS:
         lab = sim_lab(flat, cvd)
-        d = np.linalg.norm(lab[:, None] - lab[None], axis=-1)
-        d[np.diag_indices(16)] = 1e9
+        if against_base:
+            d = np.linalg.norm(lab[:, None] - sim_lab(BASEMAP, cvd)[None], axis=-1)
+        else:
+            d = np.linalg.norm(lab[:, None] - lab[None], axis=-1)
+            d[np.diag_indices(16)] = 1e9
         if d.min() < best[0]:
             best = (float(d.min()), name)
     return best
@@ -71,6 +77,9 @@ def search(hues, rows_J, rows_M, min_paper=8.0, sims=None):
     H = len(hues)
     rgb = np.array([[jmh_to_rgb(J, M, h) for J, M in zip(rows_J, rows_M)] for h in hues])     # H x 4 x 3
     labs = np.stack([sim_lab(rgb.reshape(-1, 3), cvd).reshape(H, 4, 3) for _, cvd in sims])   # S x H x 4 x 3
+    base = np.stack([sim_lab(BASEMAP, cvd) for _, cvd in sims])                               # S x 4 x 3
+    # each hue's closest approach to the basemap, over its rows and the simulations (Ian, Dec 2)
+    to_base = np.linalg.norm(labs[:, :, :, None] - base[:, None, None], axis=-1).min(axis=(0, 2, 3))   # H
     paper = sim_lab(PAPER, None)
     light_ok = np.linalg.norm(sim_lab(rgb[:, 0], None) - paper, axis=-1) >= min_paper
     best, pick = -1.0, None
@@ -80,7 +89,7 @@ def search(hues, rows_J, rows_M, min_paper=8.0, sims=None):
         L = labs[:, list(combo)].reshape(len(sims), 16, 3)
         d = np.linalg.norm(L[:, :, None] - L[:, None], axis=-1)
         d[:, np.arange(16), np.arange(16)] = 1e9
-        m = d.min()
+        m = min(d.min(), to_base[list(combo)].min())
         if m > best:
             best, pick = m, combo
     cols = [rgb[i] for i in pick]
@@ -121,15 +130,17 @@ def draw(matrices, out: Path):
 
 
 def main():
-    rain, rain_h = search(list(range(0, 360, 10)), [90, 75, 59, 43], [16, 26, 33, 34])
+    rain, rain_h = search(list(range(0, 360, 10)), [82, 69, 55, 41], [24, 31, 35, 35])
     # snow: cool hues only. The best four still collapse under protan and tritan (Dec 2): kept as a
     # draft to show why a cool-only snow matrix can't be color-blind-safe
     snow, snow_h = search(list(range(170, 330, 6)), [92, 79, 65, 50], [12, 20, 27, 30])
     out = {"note": "Drafts for D61 (Dec 2): columns are durations 0-6, 6-12, 12-24, 24-48 h; rows rates light to dark.",
-           "rain": {"hues_cam02": rain_h, "colors": hexes(rain), "worst_pair": worst(rain)},
+           "rain": {"hues_cam02": rain_h, "colors": hexes(rain), "worst_pair": worst(rain),
+                    "closest_to_basemap": worst(rain, against_base=True)},
            "snow": {"hues_cam02": snow_h, "colors": hexes(snow), "worst_pair": worst(snow),
                     "worst_pair_without_tritan": worst(snow, SIMS[:3])},
-           "original": {"colors": hexes(ORIGINAL), "worst_pair": worst(ORIGINAL)}}
+           "original": {"colors": hexes(ORIGINAL), "worst_pair": worst(ORIGINAL),
+                        "closest_to_basemap": worst(ORIGINAL, against_base=True)}}
     (HERE / "idur_cvd.json").write_text(json.dumps(out, indent=1) + "\n")
     draw([("Ian's original", ORIGINAL), ("Color-blind-safe draft", rain), ("Cool-tone snow draft", snow)], HERE / "idur_cvd.png")
     for k in ("original", "rain", "snow"):

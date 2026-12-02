@@ -33,7 +33,9 @@ function matrixHtml(L: Extract<Palette["legend"], { kind: "matrix" }>): string {
   for (let row = 3; row >= 0; row--) {
     for (let col = 0; col < 4; col++) {
       const code = 1 + 4 * col + row;
-      const dark = row >= 2 || (row === 1 && col !== 1);
+      const hex = L.colors[code - 1];
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+      const dark = 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.45;      // white numbers on the darker cells
       cells.push(`<button type="button" class="map-cell${dark ? " is-dark" : ""}" data-cell="${code}" style="background:${L.colors[code - 1]}" aria-pressed="false"><span class="map-cell-pct"></span></button>`);
     }
   }
