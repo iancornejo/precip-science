@@ -1,5 +1,5 @@
 // The status page (/status/, S09): live/status.json and live/radars.json, refreshed every minute.
-import { isHourly, LAYERS, LAYER_ORDER, type LayerId } from "./map/layers";
+import { BASE_LAYERS, isHourly, LAYERS, VIEWS, type LayerId } from "./map/layers";
 import { ECCC, esc, markSvg, networkOf, STATUSES, STATUS_TEXT, type RadarDoc, type SiteStatus } from "./map/radarmarks";
 import { ago, localClock } from "./map/timefmt";
 
@@ -54,22 +54,40 @@ function uptime(h: number | null): string {
   return `${Math.floor(h / 24)} days ${Math.round(h % 24)} hr`;
 }
 
+/** "8 min", "1 hr 30 min". */
+const ageText = (min: number) => {
+  const m = Math.round(min);
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} hr${m % 60 ? ` ${m % 60} min` : ""}`;
+};
+
+/**
+ * One row per layer on the map: the 2-min layers, then S20's two (Ian, Dec 2). Each S20 layer comes in
+ * All, Rain and Snow views made together, so its row shows the oldest of the three.
+ */
 function renderLayers(r: Report, now: number) {
-  const rows = LAYER_ORDER.map((id) => {
-    const L = r.layers[id];
-    const t = L?.latest ? Date.parse(L.latest) : NaN;
+  const groups: { label: string; ids: LayerId[] }[] = [
+    ...BASE_LAYERS.map((id) => ({ label: LAYERS[id].label, ids: [id] })),
+    ...(["idur", "qpe48"] as const).map((f) => ({ label: LAYERS[`${f}_all` as LayerId].label, ids: VIEWS.map((v) => `${f}_${v}` as LayerId) })),
+  ];
+  const rows = groups.map(({ label, ids }) => {
+    const known = ids.filter((id) => r.layers[id]);
+    if (!known.length && ids.length > 1) return "";            // S20 not running yet
+    const oldest = known.map((id) => r.layers[id]!).sort((a, b) => (a.latest ?? "").localeCompare(b.latest ?? ""))[0];
+    const t = oldest?.latest ? Date.parse(oldest.latest) : NaN;
     const age = Number.isFinite(t) ? (now - t) / 60e3 : null;
     // the same points as the server's checks: "Map layers are current" at 10 min (rain rate is often 4-7 min
     // old), and for S20's hourly maps "Hourly maps are current", an hour past their expected lateness
     // (age_min leaves it out: a window comes about 70 min after its hour, then waits an hour for the next)
-    const late = L?.age_min != null && age != null ? L.age_min : age;
-    const limit = isHourly(id) ? 60 : 10;
+    const late = oldest?.age_min != null && age != null ? oldest.age_min : age;
+    const limit = isHourly(ids[0]) ? 60 : 10;
     const state = age == null ? badge("bad", "No frames") : late! < limit ? badge("ok", "Current") : badge("bad", "Behind");
-    return `<tr><th scope="row">${esc(LAYERS[id].label)}</th><td class="st-nowrap">${Number.isFinite(t) ? localClock(t) : "none"}</td>
-      <td class="st-num st-nowrap">${age == null ? "" : `${Math.round(age)} min`}</td><td>${state}</td></tr>`;
+    return `<tr><th scope="row">${esc(label)}</th><td class="st-nowrap">${Number.isFinite(t) ? localClock(t) : "none"}</td>
+      <td class="st-num st-nowrap">${age == null ? "" : ageText(age)}</td><td>${state}</td></tr>`;
   }).join("");
+  const hourly = groups.some(({ ids }) => ids.length > 1 && ids.some((id) => r.layers[id]));
   $("st-layers").innerHTML = `<table class="st-table"><thead><tr><th scope="col">Layer</th><th scope="col">Newest frame</th>
     <th scope="col">Age</th><th scope="col">State</th></tr></thead><tbody>${rows}</tbody></table>
+    ${hourly ? `<p class="st-note">Intensity–duration and 48-hr precip come once an hour, in All, Rain and Snow views, about 70 minutes after the hour they end on; each covers the 48 hours up to that hour. They count as current until they're an hour overdue.</p>` : ""}
     ${r.pipeline.uploads === "paused" ? `<p class="st-note">${badge("warn", "Uploads paused")} New frames wait on the server until uploads resume.</p>` : ""}`;
 }
 
