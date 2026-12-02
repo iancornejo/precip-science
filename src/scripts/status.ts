@@ -1,5 +1,5 @@
 // The status page (/status/, S09): live/status.json and live/radars.json, refreshed every minute.
-import { LAYERS, LAYER_ORDER, type LayerId } from "./map/layers";
+import { isHourly, LAYERS, LAYER_ORDER, type LayerId } from "./map/layers";
 import { ECCC, esc, markSvg, networkOf, STATUSES, STATUS_TEXT, type RadarDoc, type SiteStatus } from "./map/radarmarks";
 import { ago, localClock } from "./map/timefmt";
 
@@ -29,7 +29,7 @@ const $ = (id: string) => document.getElementById(id)!;
 const SILENT_MIN = 10;          // no report for this long: the server is probably off, frozen or offline
 
 const CHECK_NAMES: Record<string, string> = {
-  layers: "Map layers are current", power: "On the charger", battery: "Battery above 20 %",
+  layers: "Map layers are current", hourly: "Hourly maps are current", power: "On the charger", battery: "Battery above 20 %",
   disk: "Disk under 80 %", cpu: "CPU under 90 °C", cleanup: "Hourly cleanup ran",
   "r2-50": "R2 under 50 % of the free tier", "r2-80": "R2 under 80 % of the free tier", backup: "Weekly backup landed",
 };
@@ -59,10 +59,12 @@ function renderLayers(r: Report, now: number) {
     const L = r.layers[id];
     const t = L?.latest ? Date.parse(L.latest) : NaN;
     const age = Number.isFinite(t) ? (now - t) / 60e3 : null;
-    // the same point as the server's "Map layers are current" check (rain rate is often 4-7 min old). Its
-    // age_min leaves out a layer's expected lateness: S20's hourly maps come about 90 min after their hour.
+    // the same points as the server's checks: "Map layers are current" at 10 min (rain rate is often 4-7 min
+    // old), and for S20's hourly maps "Hourly maps are current", an hour past their expected lateness
+    // (age_min leaves it out: a window comes about 70 min after its hour, then waits an hour for the next)
     const late = L?.age_min != null && age != null ? L.age_min : age;
-    const state = age == null ? badge("bad", "No frames") : late! < 10 ? badge("ok", "Current") : badge("bad", "Behind");
+    const limit = isHourly(id) ? 60 : 10;
+    const state = age == null ? badge("bad", "No frames") : late! < limit ? badge("ok", "Current") : badge("bad", "Behind");
     return `<tr><th scope="row">${esc(LAYERS[id].label)}</th><td class="st-nowrap">${Number.isFinite(t) ? localClock(t) : "none"}</td>
       <td class="st-num st-nowrap">${age == null ? "" : `${Math.round(age)} min`}</td><td>${state}</td></tr>`;
   }).join("");
