@@ -25,6 +25,7 @@ import numpy as np
 from colorspacious import cspace_convert
 
 import cmweather  # noqa: F401  (registers ChaseSpectral)
+import idur_colors
 from eccopy.core import colormaps as ecm
 
 OUT = Path(__file__).resolve().parents[2] / "src/scripts/map/colormaps.json"
@@ -226,6 +227,7 @@ def main() -> None:
             "composite": {"default": "chase", "palettes": {"chase": {"label": "ChaseSpectral", **composite_palette()}}},
             "precip_rate": {"default": "homeyer", "palettes": {k: rate_palette(*v) for k, v in RATE_PALETTES.items()}},
             "precip_flag": {"default": "artglass", "palettes": {"artglass": {"label": "Art glass", **flag_palette()}}},
+            **idur_colors.layers(),       # S20: intensity-duration and 48-h precipitation (idur_colors.py)
         },
         "no_coverage": css(NO_COVERAGE[:3]) + f"{NO_COVERAGE[3]:02x}",
         "missing": css(MISSING[:3]) + f"{MISSING[3]:02x}",

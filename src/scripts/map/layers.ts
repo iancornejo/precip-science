@@ -3,8 +3,27 @@
 // no precipitation. Keep the two in step if the encoding ever changes (index.json carries
 // each layer's encoding too, as a check).
 
-export type LayerId = "echo_type" | "convectivity" | "composite" | "precip_rate" | "precip_flag";
-export const LAYER_ORDER: LayerId[] = ["echo_type", "convectivity", "composite", "precip_rate", "precip_flag"];
+export type View = "all" | "rain" | "snow";
+export type LayerId = "echo_type" | "convectivity" | "composite" | "precip_rate" | "precip_flag"
+  | `idur_${View}` | `qpe48_${View}`;
+export const VIEWS: View[] = ["all", "rain", "snow"];
+export const VIEW_NAMES: Record<View, string> = { all: "All", rain: "Rain", snow: "Snow" };
+/** The 2-min layers, then S20's hourly ones (intensity-duration and 48-h precipitation, per view). */
+export const BASE_LAYERS: LayerId[] = ["echo_type", "convectivity", "composite", "precip_rate", "precip_flag"];
+export const LAYER_ORDER: LayerId[] = [...BASE_LAYERS, ...VIEWS.map((v) => `idur_${v}` as LayerId), ...VIEWS.map((v) => `qpe48_${v}` as LayerId)];
+
+/** S20's layers: hourly, about 90 min after the hour, in Rain, Snow and All views (D61, D62). */
+export type Family = "idur" | "qpe48";
+export function family(layer: LayerId): Family | null {
+  return layer.startsWith("idur_") ? "idur" : layer.startsWith("qpe48_") ? "qpe48" : null;
+}
+export function viewOf(layer: LayerId): View | null {
+  const f = family(layer);
+  return f ? (layer.slice(f.length + 1) as View) : null;
+}
+export const isHourly = (layer: LayerId) => family(layer) !== null;
+/** The menu's radio for a layer: one per family (its All entry stands for the three views). */
+export const menuValue = (layer: LayerId): string => (family(layer) ? `${family(layer)}_all` : layer);
 
 export const NO_COVERAGE = 255;
 export const MISSING = 254;
@@ -14,7 +33,7 @@ export interface LayerInfo {
   short: string;          // shorthand, HTML (Ian, Nov 30): the phone chips show only this
   title: string;          // legend title
   page: string;           // its product page, linked by the (i) beside the legend title
-  group: "EcConus 2D" | "MRMS";
+  group: "EcConus 2D" | "MRMS" | "Intensity–duration";
   key: string;            // keyboard shortcut
 }
 
@@ -26,7 +45,27 @@ export const LAYERS: Record<LayerId, LayerInfo> = {
   composite: { label: "Reflectivity", short: "Z<sub>h</sub>", title: "Composite reflectivity", page: "/products/ecconus/#the-raw-mrms-layers", group: "MRMS", key: "3" },
   precip_rate: { label: "Precip rate", short: "PR", title: "Precipitation rate", page: "/products/ecconus/#the-raw-mrms-layers", group: "MRMS", key: "4" },
   precip_flag: { label: "Precip type", short: "PT", title: "Precipitation type", page: "/products/ecconus/#the-raw-mrms-layers", group: "MRMS", key: "5" },
-};
+  ...Object.fromEntries(VIEWS.flatMap((v) => [
+    [`idur_${v}`, { label: "Intensity–duration", short: "ID", title: `Rain intensity and duration, 48 h (${VIEW_NAMES[v]})`,
+      page: "/products/intensity-duration/", group: "Intensity–duration", key: v === "all" ? "6" : "" }],
+    [`qpe48_${v}`, { label: "48-h precip", short: "P<sub>48</sub>", title: `Precipitation, 48 h (${VIEW_NAMES[v]})`,
+      page: "/products/intensity-duration/", group: "Intensity–duration", key: v === "all" ? "7" : "" }],
+  ])),
+} as Record<LayerId, LayerInfo>;
+
+/** D60 (decided Dec 1): the matrix's duration columns (h) and rate rows (mm/h; snow liquid equivalent). */
+export const DURATION_EDGES_H = [0, 6, 12, 24, 48];
+export const RATE_EDGES: Record<View, number[]> = { all: [0, 2.5, 7.5, 12.5], rain: [0, 2.5, 7.5, 12.5], snow: [0, 0.5, 1, 2.5] };
+
+/** A matrix code (1-16) -> its column and row, and words for it. */
+export function cell(code: number, view: View): { col: number; row: number; text: string } | null {
+  if (code < 1 || code > 16) return null;
+  const col = Math.floor((code - 1) / 4), row = (code - 1) % 4;
+  const d = DURATION_EDGES_H, r = RATE_EDGES[view];
+  const dur = `${d[col]}–${d[col + 1]} h`;
+  const rate = row === 3 ? `over ${r[3]} mm/h` : `${r[row]}–${r[row + 1]} mm/h`;
+  return { col, row, text: `${dur} at ${rate}` };
+}
 
 /** Layers that share the composite's times (one frame per MRMS composite). */
 export const COMPOSITE_LAYERS: LayerId[] = ["echo_type", "convectivity", "composite"];
@@ -54,6 +93,7 @@ export const NUM_WIDTH: Partial<Record<LayerId, number>> = {
   composite: 2.86,        // −30.0
   convectivity: 2.22,     // 0.62
   precip_rate: 2.22,      // 0.25, 2.5, 23, 100 (the code's ceiling, 1412, would push its units a little)
+  qpe48_all: 2.22, qpe48_rain: 2.22, qpe48_snow: 2.22,   // 0.25, 2.5, 23, 140 mm
 };
 
 export function describe(layer: LayerId, code: number): Reading {
@@ -82,6 +122,16 @@ export function describe(layer: LayerId, code: number): Reading {
     case "precip_flag":
       return { text: FLAG_NAMES[code] ?? `Type ${code}`, value: code, code };
   }
+  const v = viewOf(layer)!;
+  if (family(layer) === "idur") {
+    if (code === 0) return { text: "No rain period", value: null, code };
+    const c = cell(code, v);
+    return { text: c ? c.text : `Code ${code}`, value: code, code };
+  }
+  if (code === 0 || rainRate(code) < 0.25) return { text: "None", value: 0, code };
+  const mm = rainRate(code);
+  const n = formatRate(mm);
+  return { text: `${n} mm`, value: mm, code, num: n, unit: "mm" };
 }
 
 /** Convectivity's class, from the EccoPy thresholds (0.4 and 0.5). */

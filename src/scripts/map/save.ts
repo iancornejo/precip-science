@@ -119,7 +119,7 @@ function setSpacing(ctx: CanvasRenderingContext2D, v: string) {
   if ("letterSpacing" in ctx) (ctx as unknown as { letterSpacing: string }).letterSpacing = v;
 }
 
-const tick = (v: number) => (Math.abs(v) >= 1 || v === 0 ? formatNumber(v, 0) : formatNumber(v, 1));
+const tick = (v: number) => formatNumber(v, Number.isInteger(v) || Math.abs(v) >= 100 ? 0 : Number.isInteger(v * 10) ? 1 : 2);
 
 // ---------------------------------------------------------------- the pieces
 // The drop mark and "precip.science", 20 px tall.
@@ -185,7 +185,7 @@ function legendCard(ctx: CanvasRenderingContext2D, p: Palette, title: string, w:
   const L = p.legend;
   const padX = 12, padY = 10, innerW = w - 2 * padX, noteLh = 13.5;
   const noteLines = notes.flatMap((n) => layout(ctx, [{ text: n, font: font(400, 10.5), color: UMBER_MUTED }], innerW));
-  const units = L.kind !== "categorical" && L.units ? ` (${L.units})` : "";
+  const units = L.kind === "binned" || L.kind === "continuous" ? (L.units ? ` (${L.units})` : "") : "";
   const head = layout(ctx, [{ text: title, font: font(600, 14), color: UMBER }, { text: units, font: font(400, 14), color: UMBER_MUTED }], innerW);
   let bodyH = 0;
   let items: { x: number; y: number; color: string; label: string }[] = [];
@@ -199,6 +199,8 @@ function legendCard(ctx: CanvasRenderingContext2D, p: Palette, title: string, w:
       x += iw + 14;
     }
     bodyH = y + 17;
+  } else if (L.kind === "matrix") {
+    bodyH = 4 * 16 + 18 + 15;          // S20: the 4 x 4 grid, its duration ticks, an axis line
   } else {
     bodyH = 12 + 17 + (L.kind === "continuous" && L.bands?.length ? 15 : 0);
   }
@@ -237,6 +239,23 @@ function legendCard(ctx: CanvasRenderingContext2D, p: Palette, title: string, w:
           ctx.fillStyle = UMBER;
           ctx.fillText(it.label, x + it.x + 18, y + it.y + 12);
         }
+      } else if (L.kind === "matrix") {
+        const cw = 26, ch = 16, gx = x + 34;      // rates up the side, durations along the bottom
+        for (let row = 3; row >= 0; row--) {
+          for (let col = 0; col < 4; col++) {
+            ctx.fillStyle = L.colors[4 * col + row];
+            ctx.fillRect(gx + col * cw, y + (3 - row) * ch, cw - 1, ch - 1);
+          }
+        }
+        ctx.font = font(400, 11);
+        ctx.fillStyle = UMBER;
+        ctx.textAlign = "right";
+        for (const r of [3, 2, 1]) ctx.fillText(tick(L.rows[r]), gx - 5, y + (4 - r) * ch + 4);
+        ctx.textAlign = "center";
+        L.cols.forEach((c, i) => ctx.fillText(tick(c), gx + i * cw, y + 4 * ch + 13));
+        ctx.textAlign = "left";
+        ctx.fillStyle = UMBER_MUTED;
+        ctx.fillText(`Rate (${L.rowUnits}) by duration of the wettest period (${L.colUnits})`, x, y + 4 * ch + 30);
       } else if (L.kind === "binned") {
         const n = L.colors.length, bw = innerW / n;
         L.colors.forEach((c, i) => { ctx.fillStyle = c; ctx.fillRect(x + i * bw, y, Math.ceil(bw), 12); });

@@ -8,6 +8,7 @@ export interface LegendStop { v: number; color: string }
 export type Legend =
   | { kind: "categorical"; items: LegendItem[] }
   | { kind: "binned"; units: string; edges: number[]; colors: string[]; labels: number[] }
+  | { kind: "matrix"; cols: number[]; rows: number[]; colors: string[]; colUnits: string; rowUnits: string; rowNote: string }
   | { kind: "continuous"; scale: "linear" | "log"; min: number; max: number; units: string;
       stops: LegendStop[]; ticks: number[]; bands?: { from: number; to: number; label: string }[] };
 

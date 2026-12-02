@@ -17,8 +17,8 @@ import { Drawers, siteHeaderTab } from "./drawers";
 import type { Hit } from "./find";
 import { FindBox } from "./findbox";
 import { FrameStore, type Frame } from "./frames";
-import { LAYERS, LAYER_ORDER, NO_COVERAGE, type LayerId } from "./layers";
-import { legendHtml } from "./legend";
+import { family, isHourly, LAYERS, LAYER_ORDER, menuValue, NO_COVERAGE, viewOf, type LayerId, type View } from "./layers";
+import { highlightCell, legendHtml } from "./legend";
 import { onePixel, recolor } from "./png";
 import { latlon, PointPanel, readPoint, type PanelContext } from "./panel";
 import { RadarSites } from "./radars";
@@ -56,6 +56,7 @@ const SPEEDS = [900, 450, 225, 110];     // ms per frame: 0.5x, 1x, 2x, 4x (the 
 // ---------------------------------------------------------------- state
 const state = {
   layer: cfg.defaultLayer as LayerId,
+  view: "all" as View,        // S20's Rain/Snow/All, kept while switching between its two layers
   win: 0,
   loop: [] as Frame[],
   idx: -1,
@@ -82,6 +83,7 @@ function readHash() {
   const h = new URLSearchParams(location.hash.slice(1));
   const l = h.get("layer") as LayerId | null;
   if (l && LAYER_ORDER.includes(l)) state.layer = l;
+  state.view = viewOf(state.layer) ?? state.view;
   const w = Number(h.get("loop"));
   const wi = cfg.windows.findIndex((x) => x.hours === w);
   if (wi >= 0) state.win = wi;
@@ -99,7 +101,7 @@ const pal = (layer: LayerId): Palette => palette(layer, state.pal[layer] ?? null
 // ---------------------------------------------------------------- the frame protocol
 let noCov: Uint8Array | null = null;
 async function frameTile(req: RequestParameters): Promise<{ data: ArrayBuffer }> {
-  const m = /^frame:\/\/(.+)\/([a-z_]+)\/([a-z0-9-]+)\/(\d+)\/(\d+)\/(\d+)$/.exec(req.url);
+  const m = /^frame:\/\/(.+)\/([a-z0-9_]+)\/([a-z0-9-]+)\/(\d+)\/(\d+)\/(\d+)$/.exec(req.url);
   if (!m) throw new Error(`bad frame url ${req.url}`);
   const layer = m[2] as LayerId;
   const chunks = m[3] === "wash" ? washChunks(layer) : palette(layer, m[3]).chunks;
@@ -564,7 +566,8 @@ function updateAge() {
   const lag = f ? latest.t - f.t : 0;
   const age = lag > 60e3 ? `${agoHtml(f!.t, Date.now(), true)} · newest ${agoHtml(latest.t)}` : `<span class="map-wide">Newest frame, </span>${agoHtml(latest.t)}`;
   ui.age.innerHTML = `<span class="map-local-2">${localLine} · </span>${age}`;
-  const stale = Date.now() - latest.t > cfg.staleMin * 60e3;
+  // S20's hourly frames come about 90 min after their hour: stale only past 3 h
+  const stale = Date.now() - latest.t > (isHourly(state.layer) ? 180 : cfg.staleMin) * 60e3;
   setBanner(stale ? `No new ${LAYERS[state.layer].label.toLowerCase()} frames for ${ago(latest.t).replace(" ago", "")}. The pipeline may be paused or catching up.` : null);
 }
 
@@ -604,7 +607,8 @@ function scheduleSummary() {
 }
 
 function renderLegend() {
-  ui.legend.innerHTML = legendHtml(LAYERS[state.layer].title, pal(state.layer), paletteChoices(state.layer), LAYERS[state.layer].page, LAYERS[state.layer].short)
+  ui.legend.innerHTML = legendHtml(LAYERS[state.layer].title, pal(state.layer), paletteChoices(state.layer), LAYERS[state.layer].page,
+    LAYERS[state.layer].short, viewOf(state.layer) ?? undefined)
     + (radars?.legendHtml() ?? "");
 }
 
@@ -629,6 +633,7 @@ function panelContext(): PanelContext {
       return store.window(layer, end + 3 * 60e3, w.hours, w.step).filter((x) => x.t <= end + 3 * 60e3);
     },
     palette: pal,
+    layer: state.layer,
     windowLabel: windowLabel(),
     withDate: loopWithDate(),
   };
@@ -739,7 +744,8 @@ async function setLayer(layer: LayerId) {
   if (!ui.saveForm.hidden && !saving) updateSaveForm();
   writeHash();
   renderLegend();
-  (ui.layers.elements.namedItem("layer") as RadioNodeList).value = layer;
+  (ui.layers.elements.namedItem("layer") as RadioNodeList).value = menuValue(layer);
+  if (panel.visible) refreshPanel();
   const wasPlaying = state.playing;
   if (wasPlaying) pause();
   await showIdx(state.idx);
@@ -1127,7 +1133,10 @@ async function start() {
   (ui.layers.elements.namedItem("layer") as RadioNodeList).value = state.layer;
   (ui.windows.elements.namedItem("loop") as RadioNodeList).value = String(state.win);
 
-  ui.layers.addEventListener("change", () => setLayer((ui.layers.elements.namedItem("layer") as RadioNodeList).value as LayerId));
+  // S20's menu entries stand for their family; the legend's switch picks Rain, Snow or All
+  const fromMenu = (v: string) => (v.endsWith("_all") && family(v as LayerId) ? `${family(v as LayerId)}_${state.view}` : v) as LayerId;
+  ui.layers.addEventListener("change", () => setLayer(fromMenu((ui.layers.elements.namedItem("layer") as RadioNodeList).value)));
+  document.addEventListener("map:cell", (e) => highlightCell(ui.legend, (e as CustomEvent<number | null>).detail));
   ui.windows.addEventListener("change", () => setWindow(Number((ui.windows.elements.namedItem("loop") as RadioNodeList).value)));
   ui.play.addEventListener("click", () => (state.playing ? pause() : play()));
   ui.prev.addEventListener("click", () => step(-1));
@@ -1203,6 +1212,13 @@ async function start() {
   ui.speed.addEventListener("change", saveInfoChanged);
   map.on("resize", saveInfoChanged);
   ui.legend.addEventListener("click", (e) => {
+    const v = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-view]");
+    const f = family(state.layer);
+    if (v && f && v.getAttribute("aria-checked") !== "true") {
+      state.view = v.dataset.view as View;
+      setLayer(`${f}_${state.view}` as LayerId);
+      return;
+    }
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-pal]");
     if (b && b.getAttribute("aria-checked") !== "true") setPalette(b.dataset.pal!);
   });
@@ -1247,7 +1263,7 @@ async function start() {
     if ([" ", "Enter", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(e.key)
         && t.closest("button, a, input")) return;
     const layerKey = LAYER_ORDER.find((l) => LAYERS[l].key === e.key);
-    if (layerKey) { setLayer(layerKey); e.preventDefault(); return; }
+    if (layerKey) { setLayer(fromMenu(layerKey)); e.preventDefault(); return; }
     switch (e.key) {
       case " ": case "k": state.playing ? pause() : play(); e.preventDefault(); break;
       case ",": case "j": step(-1); e.preventDefault(); break;

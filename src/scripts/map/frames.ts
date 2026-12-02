@@ -96,6 +96,13 @@ export class FrameStore {
     return out.reverse();
   }
 
+  /** The newest frame at or just after `t` (3 min grace), no older than `maxMin` minutes: S20's hourly layers. */
+  atOrBefore(layer: LayerId, t: number, maxMin: number): Frame | undefined {
+    let best: Frame | undefined;
+    for (const f of this.all(layer)) if (f.t <= t + 3 * 60e3) best = f;
+    return best && t - best.t <= maxMin * 60e3 ? best : undefined;
+  }
+
   /** The frame nearest to `t` within `tolMin` minutes, if any. */
   nearest(layer: LayerId, t: number, tolMin = 5): Frame | undefined {
     let best: Frame | undefined;

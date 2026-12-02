@@ -481,3 +481,18 @@ a.map-btn { text-decoration: none; }
   .map-drawer { transition: none; }
   .map-drawer[data-tucked="true"] > .map-card > * { transition: none; }
 }
+
+/* ---------- S20 (Dec 2): the intensity-duration matrix as the legend ---------- */
+.map-matrix-wrap { display: flex; align-items: flex-start; gap: 6px; }
+.map-matrix-y { display: flex; align-items: stretch; gap: 4px; height: calc(4 * 22px); }
+.map-matrix-y .map-axis-name { writing-mode: vertical-rl; transform: rotate(180deg); text-align: center; margin: 0; font-size: 0.6875rem; }
+.map-matrix-yticks { position: relative; width: 2.1em; font-size: 0.75rem; }
+.map-matrix-yticks span { position: absolute; right: 0; transform: translateY(-50%); white-space: nowrap; }
+.map-matrix { display: grid; grid-template-columns: repeat(4, 34px); grid-auto-rows: 22px; gap: 1px; }
+.map-cell { display: block; outline: 2px solid transparent; outline-offset: -1px; }
+.map-cell.is-here { outline-color: var(--color-text, #2e241d); z-index: 1; box-shadow: 0 0 0 2px rgb(255 255 255 / 0.9); }
+.map-matrix-xticks { width: calc(4 * 34px + 3px); }
+.map-matrix-xticks span:last-child { transform: translateX(-100%); }
+.map-legend .map-axis-name { font-size: 0.6875rem; color: var(--color-text-muted); margin: 0; }
+.swatch-none { background: transparent; border: 1px dashed rgb(46 36 29 / 0.35); }
+.map-views { margin-right: 6px; }

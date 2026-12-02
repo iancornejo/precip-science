@@ -5,7 +5,7 @@ import type { Frame, FrameStore } from "./frames";
 import type { Palette } from "./colors";
 import { cssColor } from "./colors";
 import { codeAt } from "./sample";
-import { describe, LAYERS, LAYER_ORDER, NUM_WIDTH, convectivity, rainRate, convectivityClass, formatRate, NO_COVERAGE, MISSING, type LayerId } from "./layers";
+import { describe, LAYERS, BASE_LAYERS, NUM_WIDTH, convectivity, rainRate, convectivityClass, formatRate, NO_COVERAGE, MISSING, family, isHourly, viewOf, type LayerId } from "./layers";
 import { stamp, utcClock } from "./timefmt";
 
 export interface PanelContext {
@@ -15,6 +15,7 @@ export interface PanelContext {
   palette: (layer: LayerId) => Palette;
   windowLabel: string;
   withDate?: boolean;                         // the loop reaches back past midnight UTC: date every time
+  layer?: LayerId;                            // the layer on screen (S20's rows show with theirs)
 }
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
@@ -34,6 +35,7 @@ export interface PointRow {
   pre?: string;                 // a number's parts (layers.ts Reading), for its fixed-width slot
   num?: string;
   unit?: string;
+  code?: number;
   muted: boolean;               // "No frame", "Not loaded"
   swatch: string | null;        // a class color (echo type, precip type)
   note: string | null;          // convectivity's class
@@ -41,20 +43,26 @@ export interface PointRow {
 }
 
 /** What every layer says at (lon, lat) at the time on screen (the nearest frame within 5 min). */
+/** The panel's layers: the 2-min ones, plus S20's two in the view on screen when one of them is. */
+function panelLayers(onScreen?: LayerId): LayerId[] {
+  const v = onScreen ? viewOf(onScreen) : null;
+  return v ? [`idur_${v}` as LayerId, `qpe48_${v}` as LayerId, ...BASE_LAYERS] : BASE_LAYERS;
+}
+
 export function readPoint(ctx: PanelContext, lon: number, lat: number): Promise<PointRow[]> {
-  return Promise.all(LAYER_ORDER.map(async (layer): Promise<PointRow> => {
+  return Promise.all(panelLayers(ctx.layer).map(async (layer): Promise<PointRow> => {
     const blank = { layer, muted: true, swatch: null, note: null, at: null };
-    const f = ctx.store.nearest(layer, ctx.t, 5);
+    const f = isHourly(layer) ? ctx.store.atOrBefore(layer, ctx.t, 150) : ctx.store.nearest(layer, ctx.t, 5);
     if (!f) return { ...blank, text: "No frame" };
     let code: number;
     try { code = await codeAt(f.url, lon, lat); } catch { return { ...blank, text: "Not loaded" }; }
     const r = describe(layer, code);
     const classed = (layer === "echo_type" || layer === "precip_flag") && code !== 0 && code !== NO_COVERAGE && code !== MISSING;
     return {
-      layer, text: r.text, pre: r.pre, num: r.num, unit: r.unit, muted: false,
+      layer, code, text: r.text, pre: r.pre, num: r.num, unit: r.unit, muted: false,
       swatch: classed ? cssColor(ctx.palette(layer), code) : null,
       note: layer === "convectivity" && r.value !== null ? convectivityClass(r.value) : null,
-      at: Math.abs(f.t - ctx.t) >= 90e3 ? f.t : null,
+      at: isHourly(layer) ? null : Math.abs(f.t - ctx.t) >= 90e3 ? f.t : null,
     };
   }));
 }
@@ -139,7 +147,12 @@ export class PointPanel {
     const token = ++this.token;
     this.lon = lon; this.lat = lat; this.pinned = pinned;
     this.place = pinned ? place : null;
-    const rows = (await readPoint(ctx, lon, lat)).map((r) => {
+    const read = await readPoint(ctx, lon, lat);
+    if (token === this.token) {           // S20: outline this point's cell in the legend's matrix
+      const id = read.find((r) => family(r.layer) === "idur" && !r.muted);
+      document.dispatchEvent(new CustomEvent("map:cell", { detail: id?.code ?? null }));
+    }
+    const rows = read.map((r) => {
       let html = r.muted ? `<span class="muted">${esc(r.text)}</span>`
         : r.num !== undefined ? `${esc(r.pre ?? "")}${numHtml(r.layer, r.num)}${r.unit ? ` ${esc(r.unit)}` : ""}`
         : esc(r.text);
