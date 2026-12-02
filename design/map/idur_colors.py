@@ -67,7 +67,7 @@ def matrix_palette(view: str, which: str = "cvd") -> dict:
         h = CVD_HEX[col][row] if which == "cvd" else _hex(MATRIX_RGB[col][row])
         colors.append(h)
         lut[code] = (*_rgb(h), 255)
-    return {"label": "Color-blind safe" if which == "cvd" else "Legacy", "lut": _lut_hex(lut),
+    return {"label": "CVD" if which == "cvd" else "Legacy", "lut": _lut_hex(lut),
             "legend": {"kind": "matrix", "cols": DURATION_EDGES_H, "rows": RATE_EDGES[view], "colors": colors,
                        "colUnits": "h", "rowUnits": "mm/h", "rowNote": "liquid equivalent" if view == "snow" else ""}}
 

@@ -41,4 +41,4 @@ Choose **ID** for the intensity–duration map or **P<sub>48</sub>** for the 48-
 
 ## Where it stands
 
-Running on the server since December 2, 2026. The matrix's colors are chosen to stay distinct for the common kinds of color blindness; the original colors from the study are on the legend's Legacy switch.
+Running on the server since December 2, 2026. The matrix's colors (CVD on the legend) are chosen to stay distinct for the common kinds of color vision deficiency; the original colors from the study are on the legend's Legacy switch.
