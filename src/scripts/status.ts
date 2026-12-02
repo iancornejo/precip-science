@@ -50,8 +50,8 @@ const pct = (v: number | null | undefined) => (v == null ? "?" : `${v.toFixed(v 
 
 function uptime(h: number | null): string {
   if (h == null) return "unknown";
-  if (h < 48) return `${h.toFixed(h < 10 ? 1 : 0)} h`;
-  return `${Math.floor(h / 24)} days ${Math.round(h % 24)} h`;
+  if (h < 48) return `${h.toFixed(h < 10 ? 1 : 0)} hr`;
+  return `${Math.floor(h / 24)} days ${Math.round(h % 24)} hr`;
 }
 
 function renderLayers(r: Report, now: number) {
@@ -59,8 +59,10 @@ function renderLayers(r: Report, now: number) {
     const L = r.layers[id];
     const t = L?.latest ? Date.parse(L.latest) : NaN;
     const age = Number.isFinite(t) ? (now - t) / 60e3 : null;
-    // the same point as the server's "Map layers are current" check (rain rate is often 4-7 min old)
-    const state = age == null ? badge("bad", "No frames") : age < 10 ? badge("ok", "Current") : badge("bad", "Behind");
+    // the same point as the server's "Map layers are current" check (rain rate is often 4-7 min old). Its
+    // age_min leaves out a layer's expected lateness: S20's hourly maps come about 90 min after their hour.
+    const late = L?.age_min != null && age != null ? L.age_min : age;
+    const state = age == null ? badge("bad", "No frames") : late! < 10 ? badge("ok", "Current") : badge("bad", "Behind");
     return `<tr><th scope="row">${esc(LAYERS[id].label)}</th><td class="st-nowrap">${Number.isFinite(t) ? localClock(t) : "none"}</td>
       <td class="st-num st-nowrap">${age == null ? "" : `${Math.round(age)} min`}</td><td>${state}</td></tr>`;
   }).join("");

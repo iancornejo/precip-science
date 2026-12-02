@@ -455,7 +455,7 @@ function pointCard(ctx: CanvasRenderingContext2D, pt: PointInfo, t: number, w: n
         { text: `Last ${hist.windowLabel} `, font: font(600, 12.5), color: UMBER },
         { text: `· ${utcClock(hist.t0)}–${utcClock(hist.t1)} UTC`, font: font(400, 12), color: UMBER_MUTED },
       ], 1e6), x, y - 2, 0);
-      for (const [label, kind, series] of [["Convectivity", "conv", hist.conv], ["Precipitation rate (mm/h, log)", "rate", hist.rate]] as const) {
+      for (const [label, kind, series] of [["Convectivity", "conv", hist.conv], ["Precipitation rate (mm/hr, log)", "rate", hist.rate]] as const) {
         y += 15;
         ctx.font = font(400, 11.5);
         ctx.fillStyle = UMBER_MUTED;

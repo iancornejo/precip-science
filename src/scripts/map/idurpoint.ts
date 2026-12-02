@@ -1,4 +1,4 @@
-// A pinned point's rain periods over the 48 h ending at the ID map's time (Ian, Dec 2): read from the
+// A pinned point's precip periods over the 48 hr ending at the ID map's time (Ian, Dec 2): read from the
 // hourly QPE and snow-share frames (pipeline/live/idur_job.py), found with the same rules as the map
 // (pipeline/live/intensity_duration.py), and placed on the legend's matrix as dots.
 import type { FrameStore } from "./frames";
@@ -33,7 +33,7 @@ async function hourly(store: FrameStore, lon: number, lat: number, end: number, 
   }));
 }
 
-/** Rain periods: hours of at least 0.25 mm, joined across a single dry hour (which counts toward the duration). */
+/** Precip periods: hours of at least 0.25 mm, joined across a single dry hour (which counts toward the duration). */
 export function periods(series: (number | null)[]): Period[] {
   const out: Period[] = [];
   let start = -1, last = -1;
@@ -71,15 +71,18 @@ export async function pointDots(store: FrameStore, lon: number, lat: number, end
   const series = await hourly(store, lon, lat, end, view, hours);
   if (series.every((v) => v === null)) return null;
   const ps = periods(series);
-  if (!ps.length) return { dots: [], note: "No rain periods here in the 48 h." };
+  // The hourly frames come with the windows (pipeline/live/idur_job.py) and stay online 48 hr, so an
+  // older window, or the newest while the server is still catching up, may lack some of its hours.
+  const missing = series.filter((v) => v === null).length;
+  const gap = missing ? ` ${missing} of the ${hours} hr ${missing === 1 ? "isn't" : "aren't"} online, so a period may be missing or cut short.` : "";
+  if (!ps.length) return { dots: [], note: `No precip periods here in the ${missing ? `${hours - missing} hr online` : `${hours} hr`}.${gap}` };
   let k = 0;
   ps.forEach((p, i) => { if (p.mm > ps[k].mm) k = i; });       // ties keep the earlier, as the map does
-  const fmt = (p: Period) => `${p.hours} h, ${p.mm.toFixed(p.mm < 10 ? 1 : 0)} mm (${p.rate.toFixed(1)} mm/h)`;
+  const fmt = (p: Period) => `${p.hours} hr, ${p.mm.toFixed(p.mm < 10 ? 1 : 0)} mm (${p.rate.toFixed(1)} mm/hr)`;
   const dots = ps.map((p, i) => {
     const at = place(p, view);
     return { x: at.x, y: at.y, mapped: i === k, label: `${fmt(p)}: ${cell(at.code, view)?.text ?? ""}` };
   });
-  const missing = series.filter((v) => v === null).length;
-  const n = ps.length === 1 ? "1 rain period" : `${ps.length} rain periods`;
-  return { dots, note: `${n} here; the mapped one (ringed): ${fmt(ps[k])}${missing ? `. ${missing} h missing` : ""}.` };
+  const n = ps.length === 1 ? "1 precip period" : `${ps.length} precip periods`;
+  return { dots, note: `${n} here; the ${missing ? "wettest" : "mapped one"} (ringed): ${fmt(ps[k])}.${gap}` };
 }

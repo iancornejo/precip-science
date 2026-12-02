@@ -1,4 +1,4 @@
-"""The intensity-duration product page's visual guide: one grid point's 48 hours, its rain periods,
+"""The intensity-duration product page's visual guide: one grid point's 48 hours, its precipitation periods,
 and where the wettest lands on the matrix. An illustrative series, not real data.
 
 Writes the SVG inline into src/data/products/intensity-duration.md, between the guide markers, so it
@@ -60,10 +60,10 @@ def svg() -> str:
          f'style="width:100%;height:auto;font-family:inherit" xmlns="http://www.w3.org/2000/svg">',
          '<title id="idur-guide-t">How a grid point\'s 48 hours become one cell of the matrix</title>',
          f'<desc id="idur-guide-d">Hourly rainfall over 48 hours at one grid point (an illustrative example). '
-         f'Hours with at least 0.25 mm form rain periods, and one dry hour inside a period is bridged. There are '
-         f'three periods: 5 h and {tot[0]:.0f} mm; {dur} h and {tot[k]:.0f} mm, bridged across one dry hour; and 4 h '
-         f'and {tot[2]:.0f} mm. The wettest, {dur} h at {rate:.1f} mm/h on average, goes in the matrix cell for 12 to '
-         f'24 h and 2.5 to 7.5 mm/h.</desc>']
+         f'Hours with at least 0.25 mm form precipitation periods, and one dry hour inside a period is bridged. There are '
+         f'three periods: 5 hr and {tot[0]:.0f} mm; {dur} hr and {tot[k]:.0f} mm, bridged across one dry hour; and 4 hr '
+         f'and {tot[2]:.0f} mm. The wettest, {dur} hr at {rate:.1f} mm/hr on average, goes in the matrix cell for 12 to '
+         f'24 hr and 2.5 to 7.5 mm/hr.</desc>']
     # periods' shading, behind the bars
     for i, (pa, pb) in enumerate(ps):
         fill = cell if i == k else "#e9e1d4"
@@ -93,7 +93,7 @@ def svg() -> str:
     for i, (pa, pb) in enumerate(ps):
         cx = x0 + (pa + pb + 1) / 2 * bw
         d = pb - pa + 1
-        lbl = f"{d} h · {tot[i]:.0f} mm"
+        lbl = f"{d} hr · {tot[i]:.0f} mm"
         s.append(f'<text x="{cx:.1f}" y="{yt - 12}" text-anchor="middle" font-size="11.5" '
                  f'font-weight="{600 if i == k else 400}" fill="{UMBER}">{lbl}</text>')
     gx = x0 + 23.5 * bw
@@ -109,13 +109,13 @@ def svg() -> str:
     s.append(f'<rect x="{hx - 1.5}" y="{hy - 1.5}" width="{cw + 2}" height="{ch + 2}" fill="none" stroke="{UMBER}" stroke-width="2.5"/>')
     for r in (1, 2, 3):
         s.append(f'<text x="{mx - 5}" y="{my + (4 - r) * ch + 4}" text-anchor="end" font-size="11" fill="{MUTED}">{RATE[r]:g}</text>')
-    for c, d in list(enumerate(DUR))[1:]:                # no 0 h tick (Ian, Dec 2)
+    for c, d in list(enumerate(DUR))[1:]:                # no 0 hr tick (Ian, Dec 2)
         s.append(f'<text x="{mx + c * cw}" y="{my + 4 * ch + 15}" text-anchor="middle" font-size="11" fill="{MUTED}">{d}</text>')
-    s.append(f'<text x="{mx + 2 * cw}" y="{my + 4 * ch + 30}" text-anchor="middle" font-size="11" fill="{MUTED}">Duration (h)</text>')
+    s.append(f'<text x="{mx + 2 * cw}" y="{my + 4 * ch + 30}" text-anchor="middle" font-size="11" fill="{MUTED}">Duration (hr)</text>')
     s.append(f'<text x="{mx - 30}" y="{my + 2 * ch}" font-size="11" fill="{MUTED}" transform="rotate(-90 {mx - 30} {my + 2 * ch})" '
-             f'text-anchor="middle">average rate (mm/h)</text>')
+             f'text-anchor="middle">average rate (mm/hr)</text>')
     s.append(f'<text x="{mx + 2 * cw}" y="{my - 14}" text-anchor="middle" font-size="11.5" font-weight="600" fill="{UMBER}">'
-             f'{tot[k]:.0f} mm ÷ {dur} h = {rate:.1f} mm/h</text>')
+             f'{tot[k]:.0f} mm ÷ {dur} hr = {rate:.1f} mm/hr</text>')
     # the arrow from the wettest period to its cell
     ax = x0 + (a + b + 1) / 2 * bw
     s.append(f'<path d="M{ax:.1f},{yb + 38} C{ax:.1f},{H - 12} {hx + cw / 2 - 40:.1f},{H - 12} {hx + cw / 2:.1f},{my + 4 * ch + 36}" '
@@ -130,7 +130,7 @@ def svg() -> str:
 def main():
     md = PAGE.read_text()
     block = f"<!-- guide:start (design/products/idur_guide.py) -->\n<figure class=\"idur-guide-fig\">{svg()}\n" \
-            "<figcaption>One grid point's 48 hours (an illustrative example). Hours with at least 0.25 mm make rain " \
+            "<figcaption>One grid point's 48 hours (an illustrative example). Hours with at least 0.25 mm make precipitation " \
             "periods, bridging a single dry hour; the wettest period's duration and average rate pick its cell.</figcaption>" \
             "</figure>\n<!-- guide:end -->"
     md, n = re.subn(r"<!-- guide:start.*?<!-- guide:end -->", block, md, flags=re.S)

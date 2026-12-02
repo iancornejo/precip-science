@@ -43,7 +43,8 @@ const icon = {
   <div class="mapapp" data-state="loading" data-playing="false">
     <div id="map" class="mapapp-map"></div>
 
-    <!-- the site header's tab: the header starts tucked to a sliver (Ian, Nov 30); drawers.ts -->
+    <!-- the site header's tab: the header starts tucked to a sliver (Ian, Nov 30); drawers.ts. With a
+         mouse the top edge opens it, and the tab shows only to the keyboard (Ian, Dec 2) -->
     <button id="map-site-tab" type="button" class="map-tab map-site-tab" aria-controls="site-header" aria-expanded="false" aria-label="Show the site menu" title="Show the site menu" set:html={icon.bars} />
 
     <div class="map-top">
@@ -67,7 +68,8 @@ const icon = {
             <label class="map-choice"><input id="map-radars" type="checkbox" /><span>Radars</span></label>
           </div>
         </fieldset>
-        <fieldset class="map-qc" disabled title="A version that masks non-weather echo (QC on) is planned.">
+        <!-- hidden until a QC'd version exists (Ian, Dec 2) -->
+        <fieldset class="map-qc" disabled hidden title="A version that masks non-weather echo (QC on) is planned.">
           <legend>QC</legend>
           <label class="map-choice"><input type="radio" name="qc" value="off" checked /><span>Off</span></label>
           <label class="map-choice"><input type="radio" name="qc" value="on" /><span>On <span class="muted">(planned)</span></span></label>
@@ -90,7 +92,7 @@ const icon = {
         <form id="map-save" class="map-save" hidden aria-labelledby="map-save-h">
           <p id="map-save-h" class="map-save-head">Save the map as it looks now <span class="muted">(this view, with the time, color bar and logo)</span></p>
           <div class="map-row map-save-row">
-            <div class="map-seg" role="radiogroup" aria-label="What to save">
+            <div id="map-save-kind" class="map-seg" role="radiogroup" aria-label="What to save">
               <label><input type="radio" name="kind" value="image" checked /><span>This frame</span></label>
               <label><input type="radio" name="kind" value="loop" /><span>The loop</span></label>
             </div>
@@ -113,7 +115,7 @@ const icon = {
           </div>
         </form>
         <form id="map-goto" class="map-goto" hidden>
-          <label for="map-goto-time">Show the 2-hour loop ending at <span class="muted">(your local time; any time in the last 48 h)</span></label>
+          <label for="map-goto-time">Show the 2-hour loop ending at <span class="muted">(your local time; any time in the last 48 hr)</span></label>
           <div class="map-row">
             <input id="map-goto-time" type="datetime-local" step="60" required />
             <span id="map-goto-utc" class="map-goto-utc"></span>
@@ -139,7 +141,7 @@ const icon = {
         <div class="map-row map-row-opts">
           <form id="map-windows" class="map-seg" aria-label="Loop length">
             {MAP.windows.map((w, i) => (
-              <label><input type="radio" name="loop" value={i} /><span>{w.hours} h</span></label>
+              <label><input type="radio" name="loop" value={i} /><span>{w.hours} hr</span></label>
             ))}
           </form>
           <button id="map-goto-open" type="button" class="map-btn map-btn-text" aria-expanded="false" aria-controls="map-goto"><span class="map-wide">Pick time</span><span class="map-narrow">Time</span></button>
@@ -203,8 +205,10 @@ const icon = {
         <li><strong>Echo type</strong>, EC for echo class (<a href="/products/ecconus/">EcConus</a> 2D): ECCO’s stratiform, mixed and convective classes, from EccoPy 2D on each MRMS composite.</li>
         <li><strong>Convectivity</strong>, C<sub>v</sub>: ECCO’s texture-based convectivity, from 0 (stratiform) to 1 (convective). The color breaks at 0.4 and 0.5 are the class thresholds.</li>
         <li><strong>Reflectivity</strong>, Z<sub>h</sub>: the MRMS composite, the strongest reflectivity in each column, from −10 to 70 dBZ.</li>
-        <li><strong>Precip rate</strong>, PR: MRMS PrecipRate, 0.1 to 100 mm/h on a logarithmic scale.</li>
+        <li><strong>Precip rate</strong>, PR: MRMS PrecipRate, 0.1 to 100 mm/hr on a logarithmic scale.</li>
         <li><strong>Precip type</strong>, PT: MRMS PrecipFlag, the precipitation type at the surface.</li>
+        <li><strong>Intensity–duration</strong>, ID (<a href="/products/intensity-duration/">Intensity–duration</a>): each spot’s wettest precip period of the last 48 hours, colored by how long it lasted and its average rate. Rain, Snow and All are on the legend’s switch; snow is liquid equivalent.</li>
+        <li><strong>48-hr precip</strong>, P<sub>48</sub>: the same 48 hours’ total, from MRMS’s gauge-corrected hourly estimate.</li>
       </ul>
       <p>On phones the layer buttons show just these short names; the color bar’s title names the layer on screen.</p>
 
@@ -215,8 +219,9 @@ const icon = {
         <li>Zoomed out, each pixel shows the strongest value (or the most convective class) in the area it covers, so storms don’t vanish at the national view. Zoom in for full resolution, about 1 km.</li>
         <li>Hover over the map (or tap it) for the values at a point. Click or tap to pin the point and see its history over the loop.</li>
         <li>To pin a place by name, use the magnifier under the zoom buttons: type a town and state (“Fort Collins, CO”), a ZIP code, or a latitude and longitude (“40.59, -105.08”). The search runs in your browser on a list of U.S. places of 500 or more people and the Census Bureau’s ZIP code areas; nothing you type is sent anywhere.</li>
-        <li>For a clean view, the tab with three bars on each card slides it to the edge of the map, and a second click brings it back; <kbd>H</kbd> does all three at once, and this browser remembers which are tucked away. The tab at the top right opens the site’s menu.</li>
-        <li>The 6 h and 48 h loops skip frames to stay quick: every 6 minutes and every 30 minutes. For every frame of any 2 hours in the last 48, use <strong>Pick time</strong>, or pause a long loop and switch to 2 h.</li>
+        <li>For a clean view, the tab with three bars on each card slides it to the edge of the map, and a second click brings it back; <kbd>H</kbd> does all three at once, and this browser remembers which are tucked away. The site’s menu opens from the top edge of the map (with a mouse, just point there; on a touch screen, tap the tab at the top right).</li>
+        <li>The 6-hr and 48-hr loops skip frames to stay quick: every 6 minutes and every 30 minutes. For every frame of any 2 hours in the last 48, use <strong>Pick time</strong>, or pause a long loop and switch to 2 hr.</li>
+        <li>ID and P<sub>48</sub> are made once an hour, each covering the 48 hours up to its time, so the time bar shows that period and steps from one hour’s map to the next instead of playing a loop. A new map comes about an hour and a half after its hour. Switching to another layer goes to the end of the 48 hours on screen.</li>
         <li>Some layers offer two color sets; the switch beside the legend title swaps them, and this browser remembers the choice.</li>
         <li>Coastlines and the shores of the big lakes are the slate lines over the radar; state and country borders are the brown ones.</li>
         <li><strong>Labels</strong> shows or hides the basemap’s names (this browser remembers), and <strong>Terrain</strong> adds shaded relief under the radar.</li>

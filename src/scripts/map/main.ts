@@ -17,7 +17,7 @@ import { Drawers, siteHeaderTab } from "./drawers";
 import type { Hit } from "./find";
 import { FindBox } from "./findbox";
 import { FrameStore, type Frame } from "./frames";
-import { family, isHourly, LAYERS, LAYER_ORDER, menuValue, NO_COVERAGE, setPrecipUnits, viewOf, type LayerId, type PrecipUnits, type View } from "./layers";
+import { family, isHourly, LAYERS, LAYER_ORDER, menuValue, NO_COVERAGE, setPrecipUnits, viewOf, WINDOW_HOURS, type LayerId, type PrecipUnits, type View } from "./layers";
 import { highlightCell, legendHtml, setDots, setIsolated, setShares } from "./legend";
 import { pointDots } from "./idurpoint";
 import { onePixel, recolor } from "./png";
@@ -26,7 +26,7 @@ import { RadarSites } from "./radars";
 import { histogram, type ViewBox } from "./sample";
 import { drawOverlays, gifWriter, loadFonts, outputSize, videoWriter, type LoopWriter, type PointInfo, type Scene } from "./save";
 import { summarize } from "./summary";
-import { ago, agoHtml, fileStamp, fixedDigits, localClock, stamp, utcDay, utcStamp } from "./timefmt";
+import { ago, agoHtml, fileStamp, fixedDigits, localClock, stamp, utcClock, utcDay, utcStamp, windowStamp } from "./timefmt";
 
 interface Config {
   index: string;
@@ -225,6 +225,8 @@ const ui = {
   savePoint: $<HTMLInputElement>("#map-save-point"),
   savePinHint: $<HTMLElement>("#map-save-pinhint"),
   saveFormat: $<HTMLElement>("#map-save-format"),
+  saveKindSeg: $<HTMLElement>("#map-save-kind"),
+  timebar: $<HTMLElement>("#map-timebar"),
   saveInfo: $<HTMLElement>("#map-save-info"),
   saveGo: $<HTMLButtonElement>("#map-save-go"),
   saveClose: $<HTMLButtonElement>("#map-save-close"),
@@ -520,8 +522,13 @@ function addRadar(first: Frame, grid: ViewBox) {
 
 // ---------------------------------------------------------------- loop and time
 const win = () => cfg.windows[state.win];
-const windowLabel = () => `${win().hours} h`;
+const windowLabel = () => `${win().hours} hr`;
 const current = (): Frame | undefined => state.loop[state.idx];
+/**
+ * S20's layers (ID and P48) are 48-hr windows, one an hour (Ian, Dec 2): the time bar steps through
+ * them and shows each one's period; there's nothing to play, and no loop length, time picker or speed.
+ */
+const windowMode = (layer: LayerId = state.layer) => isHourly(layer);
 
 /** The loop around `anchor`: centered on it, or ending at it (the time picker). */
 function rebuildLoop(anchor: number | "latest", mode: "center" | "end" = "center") {
@@ -529,6 +536,16 @@ function rebuildLoop(anchor: number | "latest", mode: "center" | "end" = "center
   if (!latest) {
     state.loop = [];
     state.idx = -1;
+    return;
+  }
+  if (windowMode()) {                         // every window online; the one ending at or before the anchor
+    state.loop = store.all(state.layer);
+    let i = state.loop.length - 1;
+    if (anchor !== "latest") {
+      i = 0;
+      state.loop.forEach((f, k) => { if (f.t <= anchor + 3 * 60e3) i = k; });
+    }
+    state.idx = i;
     return;
   }
   const w = win();
@@ -555,10 +572,19 @@ function updateTimeUi() {
     ui.slider.setAttribute("aria-valuetext", "No frames");
     return;
   }
-  const s = stamp(f.t, Date.now(), loopWithDate());
-  ui.time.innerHTML = s.html;
-  localLine = s.localHtml;
-  ui.slider.setAttribute("aria-valuetext", `${s.text}, frame ${state.idx + 1} of ${n}`);
+  if (windowMode()) {
+    const w = windowStamp(f.t, WINDOW_HOURS);
+    ui.time.innerHTML = w.html;
+    localLine = w.localHtml;
+    windowStart = w.startHtml;
+    windowDates = w.datesText;
+    ui.slider.setAttribute("aria-valuetext", `${w.text}, window ${state.idx + 1} of ${n}`);
+  } else {
+    const s = stamp(f.t, Date.now(), loopWithDate());
+    ui.time.innerHTML = s.html;
+    localLine = s.localHtml;
+    ui.slider.setAttribute("aria-valuetext", `${s.text}, frame ${state.idx + 1} of ${n}`);
+  }
   const latest = store.latest(state.layer);
   const isLatest = latest && f.t === latest.t;
   ui.latest.disabled = !!isLatest && state.follow;
@@ -567,13 +593,21 @@ function updateTimeUi() {
 }
 
 let localLine = "";
+let windowStart = "";
+let windowDates = "";
 function updateAge() {
   const latest = store.latest(state.layer);
   if (!latest) return;
   const f = current();
   const lag = f ? latest.t - f.t : 0;
-  const age = lag > 60e3 ? `${agoHtml(f!.t, Date.now(), true)} · newest ${agoHtml(latest.t)}` : `<span class="map-wide">Newest frame, </span>${agoHtml(latest.t)}`;
-  ui.age.innerHTML = `<span class="map-local-2">${localLine} · </span>${age}`;
+  if (windowMode()) {                         // the window's start; wider screens add how far it is from the newest
+    const back = Math.round(lag / 3600e3);
+    const rel = back ? `${back} hr before the newest` : "newest window";
+    ui.age.innerHTML = `<span class="map-wide">From ${windowStart} UTC · ${rel}</span><span class="map-narrow">${windowDates}</span>`;
+  } else {
+    const age = lag > 60e3 ? `${agoHtml(f!.t, Date.now(), true)} · newest ${agoHtml(latest.t)}` : `<span class="map-wide">Newest frame, </span>${agoHtml(latest.t)}`;
+    ui.age.innerHTML = `<span class="map-local-2">${localLine} · </span>${age}`;
+  }
   // S20's hourly frames come about 90 min after their hour: stale only past 3 h
   const stale = Date.now() - latest.t > (isHourly(state.layer) ? 180 : cfg.staleMin) * 60e3;
   setBanner(stale ? `No new ${LAYERS[state.layer].label.toLowerCase()} frames for ${ago(latest.t).replace(" ago", "")}. The pipeline may be paused or catching up.` : null);
@@ -608,8 +642,9 @@ function scheduleSummary() {
     try {
       const hist = await histogram(f.url, { west: b.getWest(), south: b.getSouth(), east: b.getEast(), north: b.getNorth() }, z, state.grid);
       if (f !== current()) return;
-      ui.summary.textContent = `${LAYERS[state.layer].label}, ${stamp(f.t).text}. ${summarize(state.layer, hist)}`;
-      if (family(state.layer) === "idur") {                 // each cell's share of the rain area in view
+      const when = windowMode() ? windowStamp(f.t, WINDOW_HOURS).short : stamp(f.t).text;
+      ui.summary.textContent = `${LAYERS[state.layer].label}, ${when}. ${summarize(state.layer, hist)}`.trim();
+      if (family(state.layer) === "idur") {                 // each cell's share of the precip area in view
         let n = 0;
         for (let c = 1; c <= 16; c++) n += hist[c];
         lastShares = n ? Array.from({ length: 16 }, (_, i) => hist[i + 1] / n) : null;
@@ -666,7 +701,7 @@ function chipScrollHint() {
 // ---------------------------------------------------------------- S20: the matrix legend (Ian, Dec 2)
 let lastShares: number[] | null = null;
 let dotsToken = 0;
-/** With a point pinned on an ID layer, its rain periods go on the matrix; otherwise the shares show. */
+/** With a point pinned on an ID layer, its precip periods go on the matrix; otherwise the shares show. */
 function updateDots() {
   const token = ++dotsToken;
   const f = current();
@@ -716,9 +751,11 @@ function panelContext(): PanelContext {
   return {
     store,
     t: f ? f.t : Date.now(),
+    when: f && windowMode() ? `${WINDOW_HOURS} hr ending ${stamp(f.t, Date.now(), true).html}` : undefined,
     loop: (layer) => {
       const w = win();
-      const end = state.loop.length ? state.loop[state.loop.length - 1].t : Date.now();
+      // a window's point history: the loop length before its end
+      const end = windowMode() ? (f ? f.t : Date.now()) : state.loop.length ? state.loop[state.loop.length - 1].t : Date.now();
       return store.window(layer, end + 3 * 60e3, w.hours, w.step).filter((x) => x.t <= end + 3 * 60e3);
     },
     palette: pal,
@@ -776,7 +813,7 @@ async function prefetch(frames: Frame[]) {
 }
 
 async function play() {
-  if (state.loop.length < 2) return;
+  if (windowMode() || state.loop.length < 2) return;
   state.playing = true;
   state.follow = false;
   ui.play.setAttribute("aria-pressed", "true");
@@ -810,7 +847,8 @@ function pause() {
 function step(d: number) {
   pause();
   if (!state.loop.length) return;
-  const i = (state.idx + d + state.loop.length) % state.loop.length;
+  const n = state.loop.length;
+  const i = windowMode() ? Math.max(0, Math.min(n - 1, state.idx + d)) : (state.idx + d + n) % n;   // windows stop at the ends
   state.follow = false;
   showIdx(i);
   const nxt = state.loop[(i + d + state.loop.length) % state.loop.length];
@@ -829,8 +867,14 @@ async function setLayer(layer: LayerId) {
   if (layer === state.layer) return;
   const t = current()?.t;
   if (family(layer) !== "idur" || viewOf(layer) !== viewOf(state.layer)) state.isolate = null;
+  const fromWindows = windowMode(), toWindows = windowMode(layer);
+  if (toWindows || (fromWindows && t !== undefined)) await ensureCatalog();
   state.layer = layer;
-  rebuildLoop(state.follow || t === undefined ? "latest" : t);
+  if (fromWindows && !toWindows && t !== undefined) {
+    state.follow = false;                     // a window's end becomes the time on screen (Ian, Dec 2)
+    rebuildLoop(t, "end");
+  } else rebuildLoop(state.follow || t === undefined ? "latest" : t);
+  setTimeMode();
   if (!ui.saveForm.hidden && !saving) updateSaveForm();
   writeHash();
   renderLegend();
@@ -842,7 +886,22 @@ async function setLayer(layer: LayerId) {
   if (wasPlaying) play();
 }
 
-/** catalog.json (all 48 h), read at most every 10 minutes. */
+/** The time bar for the layer on screen: a loop to play, or S20's windows to step through. */
+function setTimeMode() {
+  const w = windowMode();
+  if ((ui.timebar.dataset.mode === "windows") === w) return;
+  ui.timebar.dataset.mode = w ? "windows" : "loop";
+  if (w) {
+    if (state.playing) pause();
+    if (!ui.gotoForm.hidden) { ui.gotoForm.hidden = true; ui.gotoOpen.setAttribute("aria-expanded", "false"); }
+  }
+  ui.prev.setAttribute("aria-label", w ? "Previous window" : "Previous frame");
+  ui.next.setAttribute("aria-label", w ? "Next window" : "Next frame");
+  ui.slider.setAttribute("aria-label", w ? "48-hr window" : "Frame time");
+  if (!ui.saveForm.hidden && !saving) updateSaveForm();
+}
+
+/** catalog.json (all 48 hr), read at most every 10 minutes. */
 async function ensureCatalog(): Promise<boolean> {
   if (Date.now() - store.catalogLoaded < 10 * 60e3) return true;
   ui.loading.hidden = false;
@@ -888,6 +947,7 @@ function setBarCollapsed(collapsed: boolean, save = true) {
 }
 
 async function openGoto() {
+  if (windowMode()) return;                   // S20's windows have no time picker
   drawers?.set("time", false);
   if (barCollapsed()) setBarCollapsed(false);
   const open = ui.gotoForm.hidden;
@@ -966,7 +1026,8 @@ const saveFmt = () => (ui.saveForm.elements.namedItem("format") as RadioNodeList
 const setSaveStatus = (s: string) => { ui.saveStatus.textContent = s; };
 
 function updateSaveForm() {
-  const loop = saveKind() === "loop";
+  const loop = !windowMode() && saveKind() === "loop";       // S20's windows save as an image only
+  ui.saveKindSeg.hidden = windowMode();
   ui.saveFormat.hidden = !loop;
   ui.savePoint.disabled = saving || !pinned;
   if (!pinned) ui.savePoint.checked = false;
@@ -1057,10 +1118,11 @@ const nbsp = (s: string) => s.replace(/ /g, "\u00a0");
 
 function exportScene(t: number, point: PointInfo | null): Scene {
   const basemapNote = base.kind === "protomaps" ? "Map © OpenStreetMap" : "Map: Natural Earth";
+  const w = windowMode() ? windowStamp(t, WINDOW_HOURS) : null;      // S20: the window, not a moment
   return {
     title: LAYERS[state.layer].title,
-    time: utcStamp(t),
-    local: localClock(t),
+    time: w ? `${WINDOW_HOURS} hr ending ${utcStamp(t)}` : utcStamp(t),
+    local: w ? `${localClock(t)} · from ${utcDay(w.start)}, ${utcClock(w.start)} UTC` : localClock(t),
     t,
     palette: pal(state.layer),
     // lines break only between phrases (the spaces inside each phrase don't break)
@@ -1105,7 +1167,7 @@ function showSaveResult(blob: Blob, name: string) {
 async function runSave(e: Event) {
   e.preventDefault();
   if (saving || !current()) return;
-  const kind = saveKind();
+  const kind = windowMode() ? "image" : saveKind();
   let fmt = saveFmt();
   const withPoint = ui.savePoint.checked && !!pinned;
   clearSaveResult();
@@ -1184,7 +1246,7 @@ async function refreshIndex() {
   const before = store.latest(state.layer)?.t;
   try {
     await store.refresh();
-    if (win().hours > 2.01 && Date.now() - store.catalogLoaded > 10 * 60e3) await store.loadCatalog().catch(() => {});
+    if ((win().hours > 2.01 || windowMode()) && Date.now() - store.catalogLoaded > 10 * 60e3) await store.loadCatalog().catch(() => {});
   } catch (e) {
     console.warn(e);
     setBanner("Couldn't reach the frame list at data.precip.science. Trying again every minute.");
@@ -1210,6 +1272,8 @@ async function start() {
   renderLegend();
   const ok = await indexReady;
   if (!ok) setBanner("Couldn't reach the frame list at data.precip.science. Trying again every minute.");
+  if (windowMode()) await ensureCatalog();   // index.json lists 2 hr: an hourly layer may have no frame in it
+  setTimeMode();
   rebuildLoop("latest");
   const first = current();
   if (first) {
@@ -1364,7 +1428,7 @@ async function start() {
     const layerKey = LAYER_ORDER.find((l) => LAYERS[l].key === e.key);
     if (layerKey) { setLayer(fromMenu(layerKey)); e.preventDefault(); return; }
     switch (e.key) {
-      case " ": case "k": state.playing ? pause() : play(); e.preventDefault(); break;
+      case " ": case "k": if (!windowMode()) state.playing ? pause() : play(); e.preventDefault(); break;
       case ",": case "j": step(-1); e.preventDefault(); break;
       case ".": case "l": step(1); e.preventDefault(); break;
       case "n": goLatest(); break;

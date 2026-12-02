@@ -7,7 +7,7 @@ legends, from the same sources as the site's figures:
   echo type, convectivity   EccoPy's own colormaps (D09), plus the draft Art glass
                             alternative (website-plan.md, S02) on the legend's switch
   composite reflectivity    cmweather ChaseSpectral, -10 to 70 dBZ (D10)
-  precipitation rate        cmweather HomeyerRainbow, log 0.1-100 mm/h, with viridis reversed as the
+  precipitation rate        cmweather HomeyerRainbow, log 0.1-100 mm/hr, with viridis reversed as the
                             alternative (RATE_PALETTES); Ian's QPE bins are kept for a QPE layer
   precipitation type        CVD-checked colors for MRMS PrecipFlag classes (proposed in S08)
 
@@ -129,7 +129,7 @@ def rate(code: int) -> float:
 
 
 def rate_palette(name: str, t_low: float, t_high: float, label: str) -> dict:
-    """A continuous log-scale palette, 0.1-100 mm/h, from colormap `name` sampled from t_low to t_high."""
+    """A continuous log-scale palette, 0.1-100 mm/hr, from colormap `name` sampled from t_low to t_high."""
     base = matplotlib.colormaps[name]
     cmap = lambda f: base(t_low + (t_high - t_low) * f)
     frac = lambda r: (np.log10(min(max(r, R_MIN), R_MAX)) - np.log10(R_MIN)) / (np.log10(R_MAX) - np.log10(R_MIN))
@@ -138,7 +138,7 @@ def rate_palette(name: str, t_low: float, t_high: float, label: str) -> dict:
         lut[code] = (*to8(cmap(frac(rate(code)))), 255)
     stops = [{"v": round(float(10 ** e), 4), "color": css(to8(cmap(frac(10 ** e))))} for e in np.linspace(-1, 2, 61)]
     return {"label": label, "lut": lut_hex(lut), "legend": {"kind": "continuous", "scale": "log", "min": R_MIN,
-            "max": R_MAX, "units": "mm/h", "stops": stops, "ticks": [0.1, 1, 10, 100]}}
+            "max": R_MAX, "units": "mm/hr", "stops": stops, "ticks": [0.1, 1, 10, 100]}}
 
 
 # Rain rate (Nov 25): cmweather's HomeyerRainbow by default. Of the maps compared on live-like frames
@@ -166,7 +166,7 @@ def qpe_palette() -> dict:
         r = rate(code)
         i = max(k for k, e in enumerate(QPE_EDGES) if r >= e - 1e-9)
         lut[code] = (*hexrgb(QPE_COLORS[i]), 255)
-    return {"label": "QPE bins", "lut": lut_hex(lut), "legend": {"kind": "binned", "units": "mm/h",
+    return {"label": "QPE bins", "lut": lut_hex(lut), "legend": {"kind": "binned", "units": "mm/hr",
             "edges": QPE_EDGES, "colors": QPE_COLORS, "labels": [0.1, 2, 6, 15, 30, 50, 90, 130, 200]}}
 
 

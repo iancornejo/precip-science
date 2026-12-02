@@ -11,6 +11,7 @@ import { stamp, utcClock } from "./timefmt";
 export interface PanelContext {
   store: FrameStore;
   t: number;                                  // the time on screen
+  when?: string;                              // its words, when not a moment (S20's 48-hr windows)
   loop: (layer: LayerId) => Frame[];          // frames of the current loop
   palette: (layer: LayerId) => Palette;
   windowLabel: string;
@@ -169,7 +170,7 @@ export class PointPanel {
         <h2 id="map-panel-h">${pinned ? "Pinned point" : "Under the pointer"}</h2>
         <button type="button" class="map-btn map-panel-close" aria-label="Close the point panel">×</button>
       </div>
-      <p class="map-panel-where">${this.place ? `<span class="map-panel-place">${esc(this.place)}</span>` : ""}<span>${latlon(lon, lat)}</span> <span class="muted">${stamp(ctx.t, Date.now(), ctx.withDate).html}</span></p>
+      <p class="map-panel-where">${this.place ? `<span class="map-panel-place">${esc(this.place)}</span>` : ""}<span>${latlon(lon, lat)}</span> <span class="muted">${ctx.when ?? stamp(ctx.t, Date.now(), ctx.withDate).html}</span></p>
       ${pinned ? `<div class="map-panel-tabs" role="tablist" aria-label="Point details">
         <button type="button" role="tab" data-tab="now" aria-selected="${tab === "now"}">Now</button>
         <button type="button" role="tab" data-tab="history" aria-selected="${tab === "history"}">Last ${esc(ctx.windowLabel)}</button>
@@ -219,12 +220,12 @@ export class PointPanel {
     if (!all.length) return `<p class="muted">No frames in this loop.</p>`;
     const t0 = Math.min(...all.map((p) => p.t)), t1 = Math.max(...all.map((p) => p.t));
     const convLabel = describeSeries("Convectivity", conv, (v) => v.toFixed(2), ctx.windowLabel);
-    const rateLabel = describeSeries("Precipitation rate", rate, (v) => `${formatRate(v)} mm/h`, ctx.windowLabel);
+    const rateLabel = describeSeries("Precipitation rate", rate, (v) => `${formatRate(v)} mm/hr`, ctx.windowLabel);
     return `
       <p class="map-series-title">Last ${esc(ctx.windowLabel)} <span class="muted">· ${utcClock(t0)}–${utcClock(t1)} UTC</span></p>
       <figure><figcaption>Convectivity <span class="muted">· stratiform, mixed, convective bands</span></figcaption>
         ${sparkline(conv, "convectivity", ctx.t, t0, t1, ctx.palette("convectivity"), convLabel)}</figure>
-      <figure><figcaption>Precipitation rate <span class="muted">· 0.1–100 mm/h, log</span></figcaption>
+      <figure><figcaption>Precipitation rate <span class="muted">· 0.1–100 mm/hr, log</span></figcaption>
         ${sparkline(rate, "rate", ctx.t, t0, t1, ctx.palette("precip_rate"), rateLabel)}</figure>`;
   }
 }

@@ -4,10 +4,10 @@ colormaps.py merges these into src/scripts/map/colormaps.json. They need nothing
 library, so they can also be added on their own (no EccoPy):  python design/map/idur_colors.py
 
 Codes (pipeline/live/intensity_duration.py):
-  idur_*   0 no rain period; 1 + 4 x duration column + rate row (1-16); 254 missing; 255 no coverage
+  idur_*   0 no precip period; 1 + 4 x duration column + rate row (1-16); 254 missing; 255 no coverage
   qpe48_*  the QPE code scale shared with PrecipRate (mm = 0.1 x 10^((code - 1) / 60))
-Limits (D60, decided Dec 1): duration columns 0-6, 6-12, 12-24, 24-48 h; rate rows 2.5, 7.5, 12.5 mm/h
-(snow 0.5, 1, 2.5 mm/h liquid equivalent).
+Limits (D60, decided Dec 1): duration columns 0-6, 6-12, 12-24, 24-48 hr; rate rows 2.5, 7.5, 12.5 mm/hr
+(snow 0.5, 1, 2.5 mm/hr liquid equivalent).
 """
 from __future__ import annotations
 
@@ -69,7 +69,9 @@ def matrix_palette(view: str, which: str = "cvd") -> dict:
         lut[code] = (*_rgb(h), 255)
     return {"label": "CVD" if which == "cvd" else "Legacy", "lut": _lut_hex(lut),
             "legend": {"kind": "matrix", "cols": DURATION_EDGES_H, "rows": RATE_EDGES[view], "colors": colors,
-                       "colUnits": "h", "rowUnits": "mm/h", "rowNote": "liquid equivalent" if view == "snow" else ""}}
+                       # hours as "hr" on the site; snow's rates are liquid equivalent, said on the product page
+                       # rather than on the axis (Ian, Dec 2)
+                       "colUnits": "hr", "rowUnits": "mm/hr", "rowNote": ""}}
 
 
 def qpe_palette() -> dict:

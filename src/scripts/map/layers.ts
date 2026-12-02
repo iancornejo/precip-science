@@ -11,7 +11,7 @@ export const VIEW_NAMES: Record<View, string> = { all: "All", rain: "Rain", snow
 /** The 2-min layers, then S20's hourly ones (intensity-duration and 48-h precipitation, per view). */
 export const BASE_LAYERS: LayerId[] = ["echo_type", "convectivity", "composite", "precip_rate", "precip_flag"];
 export const LAYER_ORDER: LayerId[] = [...BASE_LAYERS, ...VIEWS.map((v) => `idur_${v}` as LayerId), ...VIEWS.map((v) => `qpe48_${v}` as LayerId)];
-/** Not drawn: each hour's QPE and snow share, for a pinned point's rain periods (idurpoint.ts). */
+/** Not drawn: each hour's QPE and snow share, for a pinned point's precip periods (idurpoint.ts). */
 export const HOURLY_INPUTS: LayerId[] = ["qpe1h", "snow_share1h"];
 
 /** S20's layers: hourly, about 90 min after the hour, in Rain, Snow and All views (D61, D62). */
@@ -50,10 +50,10 @@ export const LAYERS: Record<LayerId, LayerInfo> = {
   ...Object.fromEntries(VIEWS.flatMap((v) => [
     [`idur_${v}`, { label: "Intensity–duration", short: "ID", title: `Intensity and duration (${v})`,
       page: "/products/intensity-duration/", group: "Intensity–duration", key: v === "all" ? "6" : "" }],
-    [`qpe48_${v}`, { label: "48-h precip", short: "P<sub>48</sub>", title: `Precipitation, 48 h (${v})`,
+    [`qpe48_${v}`, { label: "48-hr precip", short: "P<sub>48</sub>", title: `Precipitation, 48 hr (${v})`,
       page: "/products/intensity-duration/", group: "Intensity–duration", key: v === "all" ? "7" : "" }],
   ])),
-  qpe1h: { label: "1-h precip", short: "P<sub>1</sub>", title: "Precipitation, 1 h", page: "/products/intensity-duration/", group: "Intensity–duration", key: "" },
+  qpe1h: { label: "1-hr precip", short: "P<sub>1</sub>", title: "Precipitation, 1 hr", page: "/products/intensity-duration/", group: "Intensity–duration", key: "" },
   snow_share1h: { label: "Snow share", short: "S", title: "Snow share of the hour", page: "/products/intensity-duration/", group: "Intensity–duration", key: "" },
 } as Record<LayerId, LayerInfo>;
 
@@ -68,8 +68,10 @@ export function inchText(mm: number): string {
   return v < 0.1 ? v.toFixed(2) : v < 10 ? v.toFixed(1) : String(Math.round(v));
 }
 
-/** D60 (decided Dec 1): the matrix's duration columns (h) and rate rows (mm/h; snow liquid equivalent). */
+/** D60 (decided Dec 1): the matrix's duration columns (hr) and rate rows (mm/hr; snow liquid equivalent). */
 export const DURATION_EDGES_H = [0, 6, 12, 24, 48];
+/** Each S20 map covers the 48 hr ending at its time (the frame's time is the window's end). */
+export const WINDOW_HOURS = 48;
 export const RATE_EDGES: Record<View, number[]> = { all: [0, 2.5, 7.5, 12.5], rain: [0, 2.5, 7.5, 12.5], snow: [0, 0.5, 1, 2.5] };
 
 /** A matrix code (1-16) -> its column and row, and words for it. */
@@ -77,8 +79,8 @@ export function cell(code: number, view: View): { col: number; row: number; text
   if (code < 1 || code > 16) return null;
   const col = Math.floor((code - 1) / 4), row = (code - 1) % 4;
   const d = DURATION_EDGES_H, r = RATE_EDGES[view];
-  const dur = `${d[col]}–${d[col + 1]} h`;
-  const rate = row === 3 ? `over ${r[3]} mm/h` : `${r[row]}–${r[row + 1]} mm/h`;
+  const dur = `${d[col]}–${d[col + 1]} hr`;
+  const rate = row === 3 ? `over ${r[3]} mm/hr` : `${r[row]}–${r[row + 1]} mm/hr`;
   return { col, row, text: `${dur} at ${rate}` };
 }
 
@@ -130,16 +132,16 @@ export function describe(layer: LayerId, code: number): Reading {
     }
     case "precip_rate": {
       if (code === 0) return { text: "None", value: 0, code };
-      if (code === 1) return { text: "≤ 0.1 mm/h", value: 0.1, code, pre: "≤ ", num: "0.1", unit: "mm/h" };
+      if (code === 1) return { text: "≤ 0.1 mm/hr", value: 0.1, code, pre: "≤ ", num: "0.1", unit: "mm/hr" };
       const n = formatRate(rainRate(code));
-      return { text: `${n} mm/h`, value: rainRate(code), code, num: n, unit: "mm/h" };
+      return { text: `${n} mm/hr`, value: rainRate(code), code, num: n, unit: "mm/hr" };
     }
     case "precip_flag":
       return { text: FLAG_NAMES[code] ?? `Type ${code}`, value: code, code };
   }
   const v = viewOf(layer)!;
   if (family(layer) === "idur") {
-    if (code === 0) return { text: "No rain period", value: null, code };
+    if (code === 0) return { text: "No precip period", value: null, code };
     const c = cell(code, v);
     return { text: c ? c.text : `Code ${code}`, value: code, code };
   }

@@ -57,6 +57,7 @@ fieldset:disabled .map-choice { cursor: default; }
   letter-spacing: 0.16em; text-transform: uppercase; color: var(--color-text-muted);
 }
 .map-qc { opacity: 0.7; }
+.map-layers fieldset.map-qc[hidden] { display: none; }      /* until QC exists (Ian, Dec 2) */
 .map-qc .map-choice { display: inline-flex; margin-right: 10px; }
 
 .map-banner {
@@ -200,7 +201,6 @@ kbd {
   }
   .map-layers fieldset { display: flex; flex: none; gap: 4px; min-width: max-content; }
   .map-layers legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-  .map-layers fieldset.map-qc { display: none; }
   .map-choice {
     position: relative; min-height: 34px; padding: 0 10px; border: 1px solid var(--color-rule);
     background: var(--paper-light); font-size: 0.8125rem;
@@ -434,6 +434,10 @@ a.map-btn { text-decoration: none; }
   }
 }
 .map-site-tab { z-index: 4; top: -1px; right: 10px; width: 38px; height: var(--tab-w); border-top: 0; }
+/* With a mouse the top edge opens the header, so the tab only shows to the keyboard (Ian, Dec 2). */
+@media (hover: hover) and (pointer: fine) {
+  .map-site-tab:not(:focus-visible) { opacity: 0; pointer-events: none; }
+}
 .mapapp .maplibregl-ctrl-top-right { top: calc(var(--tab-w) - 2px); }       /* the zoom buttons sit under that tab */
 
 /* ---------- shorthands (Ian, Nov 30) ---------- */
@@ -527,4 +531,16 @@ a.map-btn { text-decoration: none; }
 @media (max-width: 720px) {
   .map-chip-scroll.is-hinting { display: block; height: 3px; margin: 3px 4px 0; border-radius: 2px; background: rgb(46 36 29 / 0.12); position: relative; }
   .map-chip-scroll span { position: absolute; top: 0; bottom: 0; border-radius: 2px; background: rgb(46 36 29 / 0.55); }
+}
+
+/* S20's windows (Ian, Dec 2): step through the hourly 48-hr maps; nothing to play, no loop length,
+   time picker or speed. */
+.map-timebar[data-mode="windows"] #map-play,
+.map-timebar[data-mode="windows"] #map-windows,
+.map-timebar[data-mode="windows"] #map-goto-open,
+.map-timebar[data-mode="windows"] .map-speed { display: none; }
+.map-timebar[data-mode="windows"] .map-when { flex-basis: 0; }       /* all the room the buttons leave */
+.map-timebar[data-mode="windows"] .map-age { white-space: nowrap; }  /* "Nov 30 – Dec 2" in one piece */
+@media (max-width: 720px) {   /* phones: room for "Nov 30 – Dec 2" beside the step buttons and Latest */
+  .map-timebar[data-mode="windows"] #map-latest { padding-inline: 4px; }
 }

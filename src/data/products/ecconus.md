@@ -66,7 +66,7 @@ EcConus runs ECCO over the contiguous United States (CONUS) in near real time, s
 The map also shows three of MRMS's own fields, turned into map tiles here but otherwise as MRMS publishes them:
 
 - **Reflectivity:** composite reflectivity, the strongest echo in each column of MRMS's quality-controlled 3D mosaic. It's the field ECCO reads.
-- **Precip rate:** MRMS's radar-based precipitation rate at the ground, in mm/h, every 2 minutes.
+- **Precip rate:** MRMS's radar-based precipitation rate at the ground, in mm/hr, every 2 minutes.
 - **Precip type:** the kind of precipitation MRMS assigns at the ground: stratiform, convective or tropical rain, snow, or rain with hail.
 
 ## Where it stands

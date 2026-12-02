@@ -24,8 +24,8 @@ export function infoLink(href: string, what: string): string {
 
 /**
  * S20's legend: the 4 x 4 matrix itself, rates up the side (highest at the top), durations along the
- * bottom (Ian, Dec 2). With nothing pinned, each cell shows its share of the rain area in view and a
- * click isolates it on the map; with a point pinned, the shares give way to that point's rain periods
+ * bottom (Ian, Dec 2). With nothing pinned, each cell shows its share of the precip area in view and a
+ * click isolates it on the map; with a point pinned, the shares give way to that point's precip periods
  * as dots, the mapped one ringed. The cell under the pointer is outlined (highlightCell).
  */
 function matrixHtml(L: Extract<Palette["legend"], { kind: "matrix" }>): string {
@@ -40,7 +40,7 @@ function matrixHtml(L: Extract<Palette["legend"], { kind: "matrix" }>): string {
     }
   }
   const rowTicks = [3, 2, 1].map((r) => `<span style="top:${(((3 - r) + 1) * 25).toFixed(0)}%">${tick(L.rows[r])}</span>`).join("");
-  const colTicks = L.cols.map((c, i) => i === 0 ? "" : `<span style="left:${(i * 25).toFixed(0)}%">${tick(c)}</span>`).join("");   // no 0 h tick (Ian, Dec 2)
+  const colTicks = L.cols.map((c, i) => i === 0 ? "" : `<span style="left:${(i * 25).toFixed(0)}%">${tick(c)}</span>`).join("");   // no 0 hr tick (Ian, Dec 2)
   return `<div class="map-matrix-wrap">
       <div class="map-matrix-y" aria-hidden="true"><span class="map-axis-name"><span class="ovl">rate</span> (${esc(L.rowUnits)}${L.rowNote ? `, ${esc(L.rowNote)}` : ""})</span><div class="map-matrix-yticks">${rowTicks}</div></div>
       <div><div class="map-matrix-box"><div class="map-matrix" role="group" aria-label="Matrix cells: choose one to show only it on the map">${cells.join("")}</div><svg class="map-matrix-dots" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"></svg></div>
@@ -57,14 +57,14 @@ export function highlightCell(root: HTMLElement, code: number | null) {
   if (code !== null && code >= 1 && code <= 16) root.querySelector(`.map-cell[data-cell="${code}"]`)?.classList.add("is-here");
 }
 
-/** Each cell's share (0-1) of the rain area in view, or null to clear them. */
+/** Each cell's share (0-1) of the precip area in view, or null to clear them. */
 export function setShares(root: HTMLElement, shares: number[] | null) {
   root.querySelectorAll<HTMLElement>(".map-cell").forEach((el) => {
     const s = shares ? shares[Number(el.dataset.cell) - 1] : null;
     el.querySelector(".map-cell-pct")!.textContent = s === null ? "" : s === 0 ? "" : s < 0.005 ? "<1" : String(Math.round(100 * s));
   });
   const note = root.querySelector<HTMLElement>(".map-matrix-note");
-  if (note && !root.querySelector(".map-matrix-box.has-dots")) note.textContent = shares ? "% of the rain area in view · choose a cell to show only it" : "";
+  if (note && !root.querySelector(".map-matrix-box.has-dots")) note.textContent = shares ? "% of the precip area in view · choose a cell to show only it" : "";
 }
 
 /** The cell shown alone on the map (1-16), or null for all. */
@@ -75,7 +75,7 @@ export function setIsolated(root: HTMLElement, code: number | null) {
 
 export interface Dot { x: number; y: number; mapped: boolean; label: string }
 
-/** A pinned point's rain periods on the matrix (x, y in 0-100 of the grid), or null to clear. */
+/** A pinned point's precip periods on the matrix (x, y in 0-100 of the grid), or null to clear. */
 export function setDots(root: HTMLElement, dots: Dot[] | null, note = "") {
   const box = root.querySelector(".map-matrix-box");
   const svg = root.querySelector<SVGSVGElement>(".map-matrix-dots");
