@@ -1,0 +1,115 @@
+{
+ "note": "Drafts for D61 (Dec 2): columns are durations 0-6, 6-12, 12-24, 24-48 h; rows rates light to dark.",
+ "rain": {
+  "hues_cam02": [
+   350,
+   110,
+   280,
+   160
+  ],
+  "colors": [
+   [
+    "#fecfe2",
+    "#f589c0",
+    "#d8479b",
+    "#a90e74"
+   ],
+   [
+    "#dde3a5",
+    "#afb94a",
+    "#858e03",
+    "#5f6602"
+   ],
+   [
+    "#dedaff",
+    "#b0a7fe",
+    "#8972fe",
+    "#6642dd"
+   ],
+   [
+    "#b8eccc",
+    "#50cb92",
+    "#189f6a",
+    "#09724b"
+   ]
+  ],
+  "worst_pair": [
+   7.595655769035088,
+   "deutan"
+  ]
+ },
+ "snow": {
+  "hues_cam02": [
+   170,
+   212,
+   254,
+   314
+  ],
+  "colors": [
+   [
+    "#caeedd",
+    "#80d0b1",
+    "#10b087",
+    "#078465"
+   ],
+   [
+    "#ccebf2",
+    "#83cbd9",
+    "#14aabe",
+    "#0a8090"
+   ],
+   [
+    "#dae5fd",
+    "#a4bfef",
+    "#6b9ae6",
+    "#3973ce"
+   ],
+   [
+    "#f5dbf9",
+    "#d9aae7",
+    "#be78d7",
+    "#9c49bb"
+   ]
+  ],
+  "worst_pair": [
+   1.6299447238868725,
+   "tritan"
+  ],
+  "worst_pair_without_tritan": [
+   1.8141590740714957,
+   "protan"
+  ]
+ },
+ "original": {
+  "colors": [
+   [
+    "#ccdcf1",
+    "#8badda",
+    "#2d8ac0",
+    "#0a7caf"
+   ],
+   [
+    "#fbebd1",
+    "#f4c58e",
+    "#eb9448",
+    "#de5b06"
+   ],
+   [
+    "#e0f3d5",
+    "#b3da97",
+    "#82c758",
+    "#32ba23"
+   ],
+   [
+    "#edd1e1",
+    "#d98eb3",
+    "#c34385",
+    "#9c005b"
+   ]
+  ],
+  "worst_pair": [
+   1.0893984493397724,
+   "protan"
+  ]
+ }
+}
