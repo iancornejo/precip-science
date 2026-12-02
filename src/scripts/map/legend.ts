@@ -43,7 +43,7 @@ function matrixHtml(L: Extract<Palette["legend"], { kind: "matrix" }>): string {
   const colTicks = L.cols.map((c, i) => i === 0 ? "" : `<span style="left:${(i * 25).toFixed(0)}%">${tick(c)}</span>`).join("");   // no 0 hr tick (Ian, Dec 2)
   return `<div class="map-matrix-wrap">
       <div class="map-matrix-y" aria-hidden="true"><span class="map-axis-name"><span class="ovl">rate</span> (${esc(L.rowUnits)}${L.rowNote ? `, ${esc(L.rowNote)}` : ""})</span><div class="map-matrix-yticks">${rowTicks}</div></div>
-      <div><div class="map-matrix-box"><div class="map-matrix" role="group" aria-label="Matrix cells: choose one to show only it on the map">${cells.join("")}</div><svg class="map-matrix-dots" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"></svg></div>
+      <div><div class="map-matrix-box"><div class="map-matrix" role="group" aria-label="Matrix cells: choose one to show only it on the map">${cells.join("")}</div><div class="map-matrix-dots" aria-hidden="true"></div></div>
       <div class="map-ticks map-matrix-xticks" aria-hidden="true">${colTicks}</div>
       <p class="map-axis-name map-matrix-xname" aria-hidden="true">Duration (${esc(L.colUnits)})</p></div>
     </div>
@@ -78,12 +78,13 @@ export interface Dot { x: number; y: number; mapped: boolean; label: string }
 /** A pinned point's precip periods on the matrix (x, y in 0-100 of the grid), or null to clear. */
 export function setDots(root: HTMLElement, dots: Dot[] | null, note = "") {
   const box = root.querySelector(".map-matrix-box");
-  const svg = root.querySelector<SVGSVGElement>(".map-matrix-dots");
-  if (!box || !svg) return;
+  const layer = root.querySelector<HTMLElement>(".map-matrix-dots");
+  if (!box || !layer) return;
   box.classList.toggle("has-dots", !!dots);
-  svg.innerHTML = (dots ?? []).map((d) => d.mapped
-    ? `<circle cx="${d.x.toFixed(1)}" cy="${d.y.toFixed(1)}" r="5.2" class="dot-ring" vector-effect="non-scaling-stroke"><title>${esc(d.label)}</title></circle><circle cx="${d.x.toFixed(1)}" cy="${d.y.toFixed(1)}" r="2.6" class="dot dot-mapped"/>`
-    : `<circle cx="${d.x.toFixed(1)}" cy="${d.y.toFixed(1)}" r="2.4" class="dot"><title>${esc(d.label)}</title></circle>`).join("");
+  // HTML dots placed in % of the grid, so they stay round however wide the grid is (Ian, Dec 2: an SVG
+  // stretched to the grid drew them as ovals)
+  layer.innerHTML = (dots ?? []).map((d) =>
+    `<span class="map-dot${d.mapped ? " is-mapped" : ""}" style="left:${d.x.toFixed(1)}%;top:${d.y.toFixed(1)}%"></span>`).join("");
   const n = root.querySelector<HTMLElement>(".map-matrix-note");
   if (n) n.textContent = dots ? note : "";
 }

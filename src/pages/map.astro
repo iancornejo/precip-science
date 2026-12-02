@@ -153,15 +153,20 @@ const icon = {
               <option value="3">4×</option>
             </select>
           </label>
-          <span id="map-loading" class="map-loading" role="status" hidden></span>
-          <button id="map-save-open" type="button" class="map-btn map-btn-text map-save-btn" aria-expanded="false" aria-controls="map-save">Save</button>
-          <button id="map-about-open" type="button" class="map-btn map-btn-text map-about-btn">About<span class="map-wide">&nbsp;this map</span></button>
         </div>
         </div>
+        <!-- Save and About sit beside the notice, not on a row of their own (Ian, Dec 2) -->
         <div class="map-foot">
-          <p class="map-notice"><strong>Experimental and unofficial.</strong><span class="map-notice-more"> Not a forecast or warning: see <a href="https://www.weather.gov">weather.gov</a>.</span><span class="map-narrow"> <button id="map-about-link" type="button" class="map-linkbtn">About this map</button></span></p>
+          <div class="map-foot-text">
+            <p class="map-notice"><strong>Experimental and unofficial.</strong><span class="map-notice-more"> Not a forecast or warning: see <a href="https://www.weather.gov">weather.gov</a>.</span><span class="map-narrow"> <button id="map-about-link" type="button" class="map-linkbtn">About this map</button></span></p>
+            <p id="map-summary" class="map-summary" aria-live="polite"></p>
+          </div>
+          <div class="map-foot-btns">
+            <span id="map-loading" class="map-loading" role="status" hidden></span>
+            <button id="map-save-open" type="button" class="map-btn map-btn-text map-save-btn" aria-expanded="false" aria-controls="map-save">Save</button>
+            <button id="map-about-open" type="button" class="map-btn map-btn-text map-about-btn">About<span class="map-wide">&nbsp;this map</span></button>
+          </div>
         </div>
-        <p id="map-summary" class="map-summary" aria-live="polite"></p>
       </div>
       <button type="button" class="map-tab" aria-controls="map-timebar" aria-expanded="true" aria-label="Hide the time controls" set:html={icon.bars} />
       </div>

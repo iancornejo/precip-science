@@ -73,16 +73,19 @@ export async function pointDots(store: FrameStore, lon: number, lat: number, end
   const ps = periods(series);
   // The hourly frames come with the windows (pipeline/live/idur_job.py) and stay online 48 hr, so an
   // older window, or the newest while the server is still catching up, may lack some of its hours.
+  // Until all its hours are here the point's wettest period may not be the map's, so nothing is ringed
+  // and the note says the outlined cell (the map's) can come from hours not shown (Ian, Dec 2).
   const missing = series.filter((v) => v === null).length;
-  const gap = missing ? ` ${missing} of the ${hours} hr ${missing === 1 ? "isn't" : "aren't"} online, so a period may be missing or cut short.` : "";
+  const gap = missing ? ` The other ${missing} hr ${missing === 1 ? "isn't" : "aren't"} online, so the map's cell (outlined) can come from a period not shown.` : "";
   if (!ps.length) return { dots: [], note: `No precip periods here in the ${missing ? `${hours - missing} hr online` : `${hours} hr`}.${gap}` };
   let k = 0;
   ps.forEach((p, i) => { if (p.mm > ps[k].mm) k = i; });       // ties keep the earlier, as the map does
   const fmt = (p: Period) => `${p.hours} hr, ${p.mm.toFixed(p.mm < 10 ? 1 : 0)} mm (${p.rate.toFixed(1)} mm/hr)`;
   const dots = ps.map((p, i) => {
     const at = place(p, view);
-    return { x: at.x, y: at.y, mapped: i === k, label: `${fmt(p)}: ${cell(at.code, view)?.text ?? ""}` };
+    return { x: at.x, y: at.y, mapped: i === k && !missing, label: `${fmt(p)}: ${cell(at.code, view)?.text ?? ""}` };
   });
   const n = ps.length === 1 ? "1 precip period" : `${ps.length} precip periods`;
-  return { dots, note: `${n} here; the ${missing ? "wettest" : "mapped one"} (ringed): ${fmt(ps[k])}.${gap}` };
+  if (missing) return { dots, note: `${n} in the ${hours - missing} hr online here; the wettest: ${fmt(ps[k])}.${gap}` };
+  return { dots, note: `${n} here; the mapped one (ringed): ${fmt(ps[k])}.` };
 }
