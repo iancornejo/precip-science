@@ -424,6 +424,15 @@ a.map-btn { text-decoration: none; }
 .header-compact .site-header { border-bottom: 0; }
 .header-compact[data-tucked="true"] { height: var(--sliver); }
 .header-compact[data-tucked="true"] .site-header { display: none; }
+/* Peeking (desktop hover): the header lies over the map, the map keeps its size. A taller invisible
+   strip at the top edge makes the sliver easy to find with the pointer. */
+@media (hover: hover) and (pointer: fine) {
+  .header-compact[data-tucked="true"]::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 14px; }
+  .header-compact[data-tucked="true"][data-peek="true"] .site-header {
+    display: flex; position: absolute; top: 0; left: 0; right: 0; padding-inline: inherit;
+    background: var(--paper); border-bottom: 1px solid var(--map-edge); box-shadow: 0 2px 8px rgb(46 36 29 / 0.22);
+  }
+}
 .map-site-tab { z-index: 4; top: -1px; right: 10px; width: 38px; height: var(--tab-w); border-top: 0; }
 .mapapp .maplibregl-ctrl-top-right { top: calc(var(--tab-w) - 2px); }       /* the zoom buttons sit under that tab */
 

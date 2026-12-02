@@ -84,5 +84,20 @@ export function siteHeaderTab(tab: HTMLButtonElement, header: HTMLElement | null
     tab.title = label;
   };
   set(header.dataset.tucked !== "false");
-  tab.addEventListener("click", () => set(header.dataset.tucked !== "true"));
+  tab.addEventListener("click", () => { peek(false); set(header.dataset.tucked !== "true"); });
+
+  // With a mouse (desktop), resting the pointer on the top edge or the tab shows the header over the
+  // map without resizing it, and moving away hides it again; the tab still pins it open (Ian, Dec 2).
+  // Touch screens keep the tab alone.
+  let timer = 0;
+  function peek(on: boolean) {
+    clearTimeout(timer);
+    if (on && header!.dataset.tucked === "true") header!.dataset.peek = "true";
+    else delete header!.dataset.peek;
+  }
+  if (!matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+  for (const el of [header, tab]) {
+    el.addEventListener("mouseenter", () => { clearTimeout(timer); timer = window.setTimeout(() => peek(true), 120); });
+    el.addEventListener("mouseleave", () => { clearTimeout(timer); timer = window.setTimeout(() => peek(false), 350); });
+  }
 }
