@@ -253,7 +253,7 @@ function legendCard(ctx: CanvasRenderingContext2D, p: Palette, title: string, w:
         ctx.textAlign = "right";
         for (const r of [3, 2, 1]) ctx.fillText(tick(L.rows[r]), gx - 5, y + (4 - r) * ch + 4);
         ctx.textAlign = "center";
-        L.cols.forEach((c, i) => ctx.fillText(tick(c), gx + i * cw, y + 4 * ch + 13));
+        L.cols.forEach((c, i) => { if (i > 0) ctx.fillText(tick(c), gx + i * cw, y + 4 * ch + 13); });
         ctx.textAlign = "left";
         ctx.fillStyle = UMBER_MUTED;
         ctx.fillText(`Average rate (${L.rowUnits}) by duration (${L.colUnits})`, x, y + 4 * ch + 30);

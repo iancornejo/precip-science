@@ -507,6 +507,7 @@ a.map-btn { text-decoration: none; }
 .map-matrix-dots circle { transform-box: fill-box; }
 .map-matrix-xticks { width: calc(4 * 38px + 3px); }
 .map-matrix-xticks span:last-child { transform: translateX(-100%); }
+.map-legend .map-matrix-xname { width: calc(4 * 38px + 3px); text-align: center; }
 .map-legend .map-axis-name { font-size: 0.6875rem; color: var(--color-text-muted); margin: 0; }
 .map-matrix-note { margin: 4px 0 0; font-size: 0.6875rem; max-width: 16rem; }
 .map-matrix-note:empty { display: none; }

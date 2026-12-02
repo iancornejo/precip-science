@@ -40,12 +40,12 @@ function matrixHtml(L: Extract<Palette["legend"], { kind: "matrix" }>): string {
     }
   }
   const rowTicks = [3, 2, 1].map((r) => `<span style="top:${(((3 - r) + 1) * 25).toFixed(0)}%">${tick(L.rows[r])}</span>`).join("");
-  const colTicks = L.cols.map((c, i) => `<span style="left:${(i * 25).toFixed(0)}%">${tick(c)}</span>`).join("");
+  const colTicks = L.cols.map((c, i) => i === 0 ? "" : `<span style="left:${(i * 25).toFixed(0)}%">${tick(c)}</span>`).join("");   // no 0 h tick (Ian, Dec 2)
   return `<div class="map-matrix-wrap">
       <div class="map-matrix-y" aria-hidden="true"><span class="map-axis-name"><span class="ovl">rate</span> (${esc(L.rowUnits)}${L.rowNote ? `, ${esc(L.rowNote)}` : ""})</span><div class="map-matrix-yticks">${rowTicks}</div></div>
       <div><div class="map-matrix-box"><div class="map-matrix" role="group" aria-label="Matrix cells: choose one to show only it on the map">${cells.join("")}</div><svg class="map-matrix-dots" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"></svg></div>
       <div class="map-ticks map-matrix-xticks" aria-hidden="true">${colTicks}</div>
-      <p class="map-axis-name" aria-hidden="true">Duration (${esc(L.colUnits)})</p></div>
+      <p class="map-axis-name map-matrix-xname" aria-hidden="true">Duration (${esc(L.colUnits)})</p></div>
     </div>
     <p class="map-matrix-note muted"></p>
     <p class="visually-hidden">A 4 by 4 grid: duration columns ${L.cols.join(", ")} ${esc(L.colUnits)}; average-rate rows from ${L.rows.join(", ")} ${esc(L.rowUnits)}. Hue shows duration, darkness shows rate.</p>`;

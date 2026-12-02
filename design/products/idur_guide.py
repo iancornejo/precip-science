@@ -109,9 +109,9 @@ def svg() -> str:
     s.append(f'<rect x="{hx - 1.5}" y="{hy - 1.5}" width="{cw + 2}" height="{ch + 2}" fill="none" stroke="{UMBER}" stroke-width="2.5"/>')
     for r in (1, 2, 3):
         s.append(f'<text x="{mx - 5}" y="{my + (4 - r) * ch + 4}" text-anchor="end" font-size="11" fill="{MUTED}">{RATE[r]:g}</text>')
-    for c, d in enumerate(DUR):
+    for c, d in list(enumerate(DUR))[1:]:                # no 0 h tick (Ian, Dec 2)
         s.append(f'<text x="{mx + c * cw}" y="{my + 4 * ch + 15}" text-anchor="middle" font-size="11" fill="{MUTED}">{d}</text>')
-    s.append(f'<text x="{mx + 2 * cw}" y="{my + 4 * ch + 30}" text-anchor="middle" font-size="11" fill="{MUTED}">duration (h)</text>')
+    s.append(f'<text x="{mx + 2 * cw}" y="{my + 4 * ch + 30}" text-anchor="middle" font-size="11" fill="{MUTED}">Duration (h)</text>')
     s.append(f'<text x="{mx - 30}" y="{my + 2 * ch}" font-size="11" fill="{MUTED}" transform="rotate(-90 {mx - 30} {my + 2 * ch})" '
              f'text-anchor="middle">average rate (mm/h)</text>')
     s.append(f'<text x="{mx + 2 * cw}" y="{my - 14}" text-anchor="middle" font-size="11.5" font-weight="600" fill="{UMBER}">'
