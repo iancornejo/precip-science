@@ -17,8 +17,9 @@ import { Drawers, siteHeaderTab } from "./drawers";
 import type { Hit } from "./find";
 import { FindBox } from "./findbox";
 import { FrameStore, type Frame } from "./frames";
-import { family, isHourly, LAYERS, LAYER_ORDER, menuValue, NO_COVERAGE, viewOf, type LayerId, type View } from "./layers";
-import { highlightCell, legendHtml } from "./legend";
+import { family, isHourly, LAYERS, LAYER_ORDER, menuValue, NO_COVERAGE, setPrecipUnits, viewOf, type LayerId, type PrecipUnits, type View } from "./layers";
+import { highlightCell, legendHtml, setDots, setIsolated, setShares } from "./legend";
+import { pointDots } from "./idurpoint";
 import { onePixel, recolor } from "./png";
 import { latlon, PointPanel, readPoint, type PanelContext } from "./panel";
 import { RadarSites } from "./radars";
@@ -57,6 +58,8 @@ const SPEEDS = [900, 450, 225, 110];     // ms per frame: 0.5x, 1x, 2x, 4x (the 
 const state = {
   layer: cfg.defaultLayer as LayerId,
   view: "all" as View,        // S20's Rain/Snow/All, kept while switching between its two layers
+  isolate: null as number | null,   // the ID matrix cell shown alone on the map (legend click), if any
+  precip: "mm" as PrecipUnits,      // P48's units (its legend's switch; mm by default)
   win: 0,
   loop: [] as Frame[],
   idx: -1,
@@ -75,6 +78,8 @@ const LABELS_KEY = "precip-map-labels";
 try { state.labels = localStorage.getItem(LABELS_KEY) !== "off"; } catch { /* none */ }
 const urlPalette = params.get("palette");               // ?palette=artglass: Art glass ECCO colors
 if (urlPalette) for (const l of ["echo_type", "convectivity"] as LayerId[]) state.pal[l] = urlPalette;
+try { if (localStorage.getItem("precip-map-units") === "in") state.precip = "in"; } catch { /* none */ }
+setPrecipUnits(state.precip);
 function savePalettes() {
   try { localStorage.setItem("precip-map-colors", JSON.stringify(state.pal)); } catch { /* none */ }
 }
@@ -96,7 +101,8 @@ function writeHash() {
   history.replaceState(null, "", `${location.pathname}${location.search}#${h.toString().replace(/%2F/g, "/")}`);
 }
 
-const pal = (layer: LayerId): Palette => palette(layer, state.pal[layer] ?? null);
+const pal = (layer: LayerId): Palette =>
+  palette(layer, family(layer) === "idur" && state.isolate !== null ? `iso${state.isolate}` : state.pal[layer] ?? null);
 
 // ---------------------------------------------------------------- the frame protocol
 let noCov: Uint8Array | null = null;
@@ -344,6 +350,7 @@ function pin(lon: number, lat: number, place: string | null = null, settle = tru
   }
   pinMarker.setLngLat([lon, lat]).addTo(map);
   panel.show(panelContext(), lon, lat, true, place);
+  updateDots();
   if (settle) settlePin();
   if (!ui.saveForm.hidden && !saving) updateSaveForm();
 }
@@ -353,6 +360,7 @@ function unpin() {
   pinnedPlace = null;
   pinMarker?.remove();
   panel.hide();
+  updateDots();
   if (!ui.saveForm.hidden && !saving) updateSaveForm();
 }
 
@@ -585,6 +593,7 @@ async function showIdx(i: number, announce = true, fadeMs = 0) {
   await display(f, state.layer, fadeMs);
   if (announce && !state.playing) scheduleSummary();
   if (panel.visible) refreshPanel();
+  if (pinned && !state.playing && family(state.layer) === "idur") updateDots();
 }
 
 // ---------------------------------------------------------------- summary, legend, panel
@@ -600,6 +609,12 @@ function scheduleSummary() {
       const hist = await histogram(f.url, { west: b.getWest(), south: b.getSouth(), east: b.getEast(), north: b.getNorth() }, z, state.grid);
       if (f !== current()) return;
       ui.summary.textContent = `${LAYERS[state.layer].label}, ${stamp(f.t).text}. ${summarize(state.layer, hist)}`;
+      if (family(state.layer) === "idur") {                 // each cell's share of the rain area in view
+        let n = 0;
+        for (let c = 1; c <= 16; c++) n += hist[c];
+        lastShares = n ? Array.from({ length: 16 }, (_, i) => hist[i + 1] / n) : null;
+        if (!pinned) setShares(ui.legend, lastShares);
+      }
     } catch (e) {
       console.warn(e);
     }
@@ -608,8 +623,80 @@ function scheduleSummary() {
 
 function renderLegend() {
   ui.legend.innerHTML = legendHtml(LAYERS[state.layer].title, pal(state.layer), paletteChoices(state.layer), LAYERS[state.layer].page,
-    LAYERS[state.layer].short, viewOf(state.layer) ?? undefined)
+    LAYERS[state.layer].short, viewOf(state.layer) ?? undefined, family(state.layer) === "qpe48" ? state.precip : undefined)
     + (radars?.legendHtml() ?? "");
+  if (family(state.layer) === "idur") {
+    setIsolated(ui.legend, state.isolate);
+    if (!pinned) setShares(ui.legend, lastShares);
+    updateDots();
+  }
+}
+
+/**
+ * Phones: a thin scrollbar under the layer chips when they don't all fit, shown on arrival and gone
+ * once the chips have been scrolled or the layer tab used (Ian, Dec 2). Drawn here rather than by the
+ * browser, since phones hide scrollbars until you scroll.
+ */
+function chipScrollHint() {
+  const bar = document.createElement("div");
+  bar.className = "map-chip-scroll is-hinting";
+  bar.setAttribute("aria-hidden", "true");
+  const thumb = document.createElement("span");
+  bar.append(thumb);
+  ui.layers.after(bar);
+  const place = () => {
+    const el = ui.layers;
+    const over = el.scrollWidth > el.clientWidth + 2;
+    bar.hidden = !over;
+    if (!over) return;
+    thumb.style.width = `${(100 * el.clientWidth / el.scrollWidth).toFixed(1)}%`;
+    thumb.style.left = `${(100 * el.scrollLeft / el.scrollWidth).toFixed(1)}%`;
+  };
+  const done = () => bar.remove();
+  let moved = false;
+  ui.layers.addEventListener("scroll", () => {
+    place();
+    if (!moved) { moved = true; setTimeout(done, 700); }      // let the thumb follow for a moment
+  }, { passive: true });
+  document.querySelector('.map-drawer[data-drawer="layers"] > .map-tab')?.addEventListener("click", done, { once: true });
+  window.addEventListener("resize", place);
+  place();
+}
+
+// ---------------------------------------------------------------- S20: the matrix legend (Ian, Dec 2)
+let lastShares: number[] | null = null;
+let dotsToken = 0;
+/** With a point pinned on an ID layer, its rain periods go on the matrix; otherwise the shares show. */
+function updateDots() {
+  const token = ++dotsToken;
+  const f = current();
+  if (!pinned || family(state.layer) !== "idur" || !f || state.playing) {
+    setDots(ui.legend, null);
+    if (family(state.layer) === "idur") setShares(ui.legend, lastShares);
+    return;
+  }
+  const at = pinned;
+  pointDots(store, at.lon, at.lat, f.t, viewOf(state.layer)!).then((r) => {
+    if (token !== dotsToken) return;
+    setShares(ui.legend, null);
+    setDots(ui.legend, r ? r.dots : [], r ? r.note : "The hourly frames for this point aren't online yet.");
+  }).catch((e) => console.warn(e));
+}
+
+async function setIsolate(code: number | null) {
+  state.isolate = code;
+  setIsolated(ui.legend, code);
+  const f = current();
+  if (f) await display(f, state.layer);
+}
+
+async function setPrecip(u: PrecipUnits) {
+  state.precip = u;
+  setPrecipUnits(u);
+  try { localStorage.setItem("precip-map-units", u); } catch { /* none */ }
+  renderLegend();
+  scheduleSummary();
+  if (panel.visible) refreshPanel();
 }
 
 /** The legend's color switch: the same frame, recolored. */
@@ -739,6 +826,7 @@ async function goLatest() {
 async function setLayer(layer: LayerId) {
   if (layer === state.layer) return;
   const t = current()?.t;
+  if (family(layer) !== "idur" || viewOf(layer) !== viewOf(state.layer)) state.isolate = null;
   state.layer = layer;
   rebuildLoop(state.follow || t === undefined ? "latest" : t);
   if (!ui.saveForm.hidden && !saving) updateSaveForm();
@@ -1130,7 +1218,7 @@ async function start() {
   }
   app.dataset.state = "ready";
   writeHash();
-  (ui.layers.elements.namedItem("layer") as RadioNodeList).value = state.layer;
+  (ui.layers.elements.namedItem("layer") as RadioNodeList).value = menuValue(state.layer);
   (ui.windows.elements.namedItem("loop") as RadioNodeList).value = String(state.win);
 
   // S20's menu entries stand for their family; the legend's switch picks Rain, Snow or All
@@ -1190,6 +1278,7 @@ async function start() {
     if (extras.dataset.open === "true" && !extras.contains(e.target as Node)) setExtrasOpen(false);
   });
   ui.layers.addEventListener("scroll", () => setExtrasOpen(false), { passive: true });
+  chipScrollHint();
   window.addEventListener("resize", () => setExtrasOpen(false));
   extras.addEventListener("keydown", (e) => { if (e.key === "Escape") { setExtrasOpen(false); extrasBtn.focus(); } });
   radars = new RadarSites(map, dataOverride ? new URL("live/radars.json", dataOverride).href : cfg.radars, () => renderLegend());
@@ -1212,6 +1301,14 @@ async function start() {
   ui.speed.addEventListener("change", saveInfoChanged);
   map.on("resize", saveInfoChanged);
   ui.legend.addEventListener("click", (e) => {
+    const cellBtn = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-cell]");
+    if (cellBtn) {                                          // show only that cell; again for all
+      const c = Number(cellBtn.dataset.cell);
+      setIsolate(state.isolate === c ? null : c);
+      return;
+    }
+    const u = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-units]");
+    if (u && u.getAttribute("aria-checked") !== "true") { setPrecip(u.dataset.units as PrecipUnits); return; }
     const v = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-view]");
     const f = family(state.layer);
     if (v && f && v.getAttribute("aria-checked") !== "true") {

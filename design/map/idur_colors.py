@@ -76,8 +76,8 @@ def qpe_palette() -> dict:
         i = max(k for k, e in enumerate(QPE_EDGES[:-1]) if mm >= e - 1e-9)
         lut[code] = (*_rgb(QPE_COLORS[i]), 255)
     return {"label": "Ian's", "lut": _lut_hex(lut),
-            "legend": {"kind": "binned", "units": "mm", "edges": QPE_EDGES[:-1], "colors": QPE_COLORS,
-                       "labels": [0.25, 2, 10, 20, 40, 70, 110, 200]}}
+            "legend": {"kind": "binned", "units": "mm", "edges": QPE_EDGES, "colors": QPE_COLORS,
+                       "labels": [0.25, 2, 10, 20, 40, 70, 110, 150, 300]}}
 
 
 def layers() -> dict:

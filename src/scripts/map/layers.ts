@@ -5,12 +5,14 @@
 
 export type View = "all" | "rain" | "snow";
 export type LayerId = "echo_type" | "convectivity" | "composite" | "precip_rate" | "precip_flag"
-  | `idur_${View}` | `qpe48_${View}`;
+  | `idur_${View}` | `qpe48_${View}` | "qpe1h" | "snow_share1h";
 export const VIEWS: View[] = ["all", "rain", "snow"];
 export const VIEW_NAMES: Record<View, string> = { all: "All", rain: "Rain", snow: "Snow" };
 /** The 2-min layers, then S20's hourly ones (intensity-duration and 48-h precipitation, per view). */
 export const BASE_LAYERS: LayerId[] = ["echo_type", "convectivity", "composite", "precip_rate", "precip_flag"];
 export const LAYER_ORDER: LayerId[] = [...BASE_LAYERS, ...VIEWS.map((v) => `idur_${v}` as LayerId), ...VIEWS.map((v) => `qpe48_${v}` as LayerId)];
+/** Not drawn: each hour's QPE and snow share, for a pinned point's rain periods (idurpoint.ts). */
+export const HOURLY_INPUTS: LayerId[] = ["qpe1h", "snow_share1h"];
 
 /** S20's layers: hourly, about 90 min after the hour, in Rain, Snow and All views (D61, D62). */
 export type Family = "idur" | "qpe48";
@@ -46,12 +48,25 @@ export const LAYERS: Record<LayerId, LayerInfo> = {
   precip_rate: { label: "Precip rate", short: "PR", title: "Precipitation rate", page: "/products/ecconus/#the-raw-mrms-layers", group: "MRMS", key: "4" },
   precip_flag: { label: "Precip type", short: "PT", title: "Precipitation type", page: "/products/ecconus/#the-raw-mrms-layers", group: "MRMS", key: "5" },
   ...Object.fromEntries(VIEWS.flatMap((v) => [
-    [`idur_${v}`, { label: "Intensity–duration", short: "ID", title: `Rain intensity and duration, 48 h (${VIEW_NAMES[v]})`,
+    [`idur_${v}`, { label: "Intensity–duration", short: "ID", title: `Intensity and duration (${v})`,
       page: "/products/intensity-duration/", group: "Intensity–duration", key: v === "all" ? "6" : "" }],
-    [`qpe48_${v}`, { label: "48-h precip", short: "P<sub>48</sub>", title: `Precipitation, 48 h (${VIEW_NAMES[v]})`,
+    [`qpe48_${v}`, { label: "48-h precip", short: "P<sub>48</sub>", title: `Precipitation, 48 h (${v})`,
       page: "/products/intensity-duration/", group: "Intensity–duration", key: v === "all" ? "7" : "" }],
   ])),
+  qpe1h: { label: "1-h precip", short: "P<sub>1</sub>", title: "Precipitation, 1 h", page: "/products/intensity-duration/", group: "Intensity–duration", key: "" },
+  snow_share1h: { label: "Snow share", short: "S", title: "Snow share of the hour", page: "/products/intensity-duration/", group: "Intensity–duration", key: "" },
 } as Record<LayerId, LayerInfo>;
+
+/** P48's units: mm by default, inches on its legend's switch (Ian, Dec 2; the ID map stays metric). */
+export type PrecipUnits = "mm" | "in";
+let precipUnits: PrecipUnits = "mm";
+export const getPrecipUnits = () => precipUnits;
+export function setPrecipUnits(u: PrecipUnits) { precipUnits = u; }
+/** mm -> inches, as text: 0.01, 0.4, 2.8, 12 */
+export function inchText(mm: number): string {
+  const v = mm / 25.4;
+  return v < 0.1 ? v.toFixed(2) : v < 10 ? v.toFixed(1) : String(Math.round(v));
+}
 
 /** D60 (decided Dec 1): the matrix's duration columns (h) and rate rows (mm/h; snow liquid equivalent). */
 export const DURATION_EDGES_H = [0, 6, 12, 24, 48];
@@ -130,8 +145,8 @@ export function describe(layer: LayerId, code: number): Reading {
   }
   if (code === 0 || rainRate(code) < 0.25) return { text: "None", value: 0, code };
   const mm = rainRate(code);
-  const n = formatRate(mm);
-  return { text: `${n} mm`, value: mm, code, num: n, unit: "mm" };
+  const n = precipUnits === "in" ? inchText(mm) : formatRate(mm);
+  return { text: `${n} ${precipUnits}`, value: mm, code, num: n, unit: precipUnits };
 }
 
 /** Convectivity's class, from the EccoPy thresholds (0.4 and 0.5). */

@@ -276,22 +276,22 @@ a.map-btn { text-decoration: none; }
 
 .map-panel-where { display: flex; flex-direction: column; }
 .map-narrow { display: none; }
-.map-panel-tabs { display: none; }
+/* the pinned panel's Now / Last 2 h tabs, on every screen since Dec 2 (Ian) */
+.map-panel-tabs { display: flex; margin: 0 0 8px; }
+.map-panel-tabs button {
+  flex: 1 1 0; height: 34px; border: 1px solid var(--color-rule-strong); margin-left: -1px;
+  background: var(--paper-light); color: var(--color-text); font: inherit; font-size: 0.8125rem;
+}
+.map-panel-tabs button:first-child { margin-left: 0; }
+.map-panel-tabs button[aria-selected="true"] { background: var(--umber); border-color: var(--umber); color: var(--paper); }
+.map-panel[data-pinned="true"][data-tab="now"] .map-series { display: none; }
+.map-panel[data-pinned="true"][data-tab="history"] .map-panel-now { display: none; }
+.map-panel[data-pinned="true"] .map-series { margin-top: 0; padding-top: 0; border-top: 0; }
 
 @media (max-width: 720px) {
   .map-layers fieldset.map-extras legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .map-panel { max-height: 42%; padding: 10px 12px 12px; }
   .map-panel-where { flex-direction: row; flex-wrap: wrap; gap: 0 8px; margin-bottom: 6px; font-size: 0.8125rem; }
-  .map-panel-tabs { display: flex; margin: 0 0 8px; }
-  .map-panel-tabs button {
-    flex: 1 1 0; height: 34px; border: 1px solid var(--color-rule-strong); margin-left: -1px;
-    background: var(--paper-light); color: var(--color-text); font: inherit; font-size: 0.8125rem;
-  }
-  .map-panel-tabs button:first-child { margin-left: 0; }
-  .map-panel-tabs button[aria-selected="true"] { background: var(--umber); border-color: var(--umber); color: var(--paper); }
-  .map-panel[data-pinned="true"][data-tab="now"] .map-series { display: none; }
-  .map-panel[data-pinned="true"][data-tab="history"] .map-panel-now { display: none; }
-  .map-panel[data-pinned="true"] .map-series { margin-top: 0; padding-top: 0; border-top: 0; }
   .map-values { grid-template-columns: 1fr 1fr; gap: 6px 12px; }
   .map-values div { grid-template-columns: 1fr; gap: 0; }
   .map-values dt { font-size: 0.6875rem; letter-spacing: 0.08em; text-transform: uppercase; }
@@ -484,15 +484,37 @@ a.map-btn { text-decoration: none; }
 
 /* ---------- S20 (Dec 2): the intensity-duration matrix as the legend ---------- */
 .map-matrix-wrap { display: flex; align-items: flex-start; gap: 6px; }
-.map-matrix-y { display: flex; align-items: stretch; gap: 4px; height: calc(4 * 22px); }
+.map-matrix-y { display: flex; align-items: stretch; gap: 4px; height: calc(4 * 24px + 3px); }
 .map-matrix-y .map-axis-name { writing-mode: vertical-rl; transform: rotate(180deg); text-align: center; margin: 0; font-size: 0.6875rem; }
 .map-matrix-yticks { position: relative; width: 2.1em; font-size: 0.75rem; }
 .map-matrix-yticks span { position: absolute; right: 0; transform: translateY(-50%); white-space: nowrap; }
-.map-matrix { display: grid; grid-template-columns: repeat(4, 34px); grid-auto-rows: 22px; gap: 1px; }
-.map-cell { display: block; outline: 2px solid transparent; outline-offset: -1px; }
+.ovl { text-decoration: overline; }
+.map-matrix-box { position: relative; }
+.map-matrix { display: grid; grid-template-columns: repeat(4, 38px); grid-auto-rows: 24px; gap: 1px; }
+.map-cell {
+  display: flex; align-items: center; justify-content: center; padding: 0; border: 0; cursor: pointer;
+  font: inherit; font-size: 0.6875rem; font-variant-numeric: tabular-nums; color: var(--color-text, #2e241d);
+  outline: 2px solid transparent; outline-offset: -1px; transition: opacity 150ms;
+}
+.map-cell.is-dark { color: #fff; }
 .map-cell.is-here { outline-color: var(--color-text, #2e241d); z-index: 1; box-shadow: 0 0 0 2px rgb(255 255 255 / 0.9); }
-.map-matrix-xticks { width: calc(4 * 34px + 3px); }
+.map-matrix.is-isolating .map-cell[aria-pressed="false"] { opacity: 0.28; }
+.map-matrix.is-isolating .map-cell[aria-pressed="true"] { outline-color: var(--color-text, #2e241d); }
+.map-matrix-box.has-dots .map-cell-pct { visibility: hidden; }
+.map-matrix-dots { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.map-matrix-dots .dot { fill: #2e241d; stroke: #fff; stroke-width: 0.6; }
+.map-matrix-dots .dot-ring { fill: none; stroke: #2e241d; stroke-width: 2; }
+.map-matrix-dots circle { transform-box: fill-box; }
+.map-matrix-xticks { width: calc(4 * 38px + 3px); }
 .map-matrix-xticks span:last-child { transform: translateX(-100%); }
 .map-legend .map-axis-name { font-size: 0.6875rem; color: var(--color-text-muted); margin: 0; }
-.swatch-none { background: transparent; border: 1px dashed rgb(46 36 29 / 0.35); }
-.map-views { margin-right: 6px; }
+.map-matrix-note { margin: 4px 0 0; font-size: 0.6875rem; max-width: 16rem; }
+.map-matrix-note:empty { display: none; }
+.map-views, .map-units { margin-right: 6px; }
+
+/* phones: a scrollbar under the layer chips until they've been scrolled or the tab used (Ian, Dec 2) */
+.map-chip-scroll { display: none; }
+@media (max-width: 720px) {
+  .map-chip-scroll.is-hinting { display: block; height: 3px; margin: 3px 4px 0; border-radius: 2px; background: rgb(46 36 29 / 0.12); position: relative; }
+  .map-chip-scroll span { position: absolute; top: 0; bottom: 0; border-radius: 2px; background: rgb(46 36 29 / 0.55); }
+}

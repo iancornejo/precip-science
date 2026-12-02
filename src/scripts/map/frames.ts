@@ -2,7 +2,7 @@
 // loops, catalog.json (everything online, 48 h). Both come from pipeline/live/publish.py
 // (schema 1): {base_url, layers: {name: {frames: [{t, key, bytes}], latest, ...}}}.
 import type { LayerId } from "./layers";
-import { LAYER_ORDER } from "./layers";
+import { HOURLY_INPUTS, LAYER_ORDER } from "./layers";
 
 export interface Frame { t: number; url: string; bytes: number }
 
@@ -29,7 +29,7 @@ export class FrameStore {
     const base = this.baseOverride ?? doc.base_url;
     this.updated = Math.max(this.updated, Date.parse(doc.updated));
     this.ecconus = doc.ecconus2d ?? this.ecconus;
-    for (const id of LAYER_ORDER) {
+    for (const id of [...LAYER_ORDER, ...HOURLY_INPUTS]) {
       const entry = doc.layers[id];
       if (!entry) continue;
       if (entry.version) this.versions[id] = entry.version;

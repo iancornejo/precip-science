@@ -9,7 +9,7 @@
 // so the text stays readable in a small GIF. The encoders load only when a loop is saved.
 import type { Palette } from "./colors";
 import { cssColor } from "./colors";
-import { formatNumber } from "./layers";
+import { formatNumber, getPrecipUnits, inchText } from "./layers";
 import type { Series } from "./panel";
 import { utcClock } from "./timefmt";
 import { DROP_DOME, DROP_VIEWBOX, DROP_WAVE } from "../../lib/dropmark";
@@ -185,7 +185,8 @@ function legendCard(ctx: CanvasRenderingContext2D, p: Palette, title: string, w:
   const L = p.legend;
   const padX = 12, padY = 10, innerW = w - 2 * padX, noteLh = 13.5;
   const noteLines = notes.flatMap((n) => layout(ctx, [{ text: n, font: font(400, 10.5), color: UMBER_MUTED }], innerW));
-  const units = L.kind === "binned" || L.kind === "continuous" ? (L.units ? ` (${L.units})` : "") : "";
+  const inches = L.kind === "binned" && L.units === "mm" && getPrecipUnits() === "in";     // P48's switch
+  const units = L.kind === "binned" || L.kind === "continuous" ? (L.units ? ` (${inches ? "in" : L.units})` : "") : "";
   const head = layout(ctx, [{ text: title, font: font(600, 14), color: UMBER }, { text: units, font: font(400, 14), color: UMBER_MUTED }], innerW);
   let bodyH = 0;
   let items: { x: number; y: number; color: string; label: string }[] = [];
@@ -255,7 +256,7 @@ function legendCard(ctx: CanvasRenderingContext2D, p: Palette, title: string, w:
         L.cols.forEach((c, i) => ctx.fillText(tick(c), gx + i * cw, y + 4 * ch + 13));
         ctx.textAlign = "left";
         ctx.fillStyle = UMBER_MUTED;
-        ctx.fillText(`Rate (${L.rowUnits}) by duration of the wettest period (${L.colUnits})`, x, y + 4 * ch + 30);
+        ctx.fillText(`Average rate (${L.rowUnits}) by duration (${L.colUnits})`, x, y + 4 * ch + 30);
       } else if (L.kind === "binned") {
         const n = L.colors.length, bw = innerW / n;
         L.colors.forEach((c, i) => { ctx.fillStyle = c; ctx.fillRect(x + i * bw, y, Math.ceil(bw), 12); });
@@ -264,9 +265,9 @@ function legendCard(ctx: CanvasRenderingContext2D, p: Palette, title: string, w:
         ctx.font = font(400, 12);
         ctx.fillStyle = UMBER;
         L.edges.forEach((v, i) => {
-          if (!L.labels.includes(v)) return;
+          if (!L.labels.includes(v) || (inches && v === 2)) return;
           ctx.textAlign = i === 0 ? "left" : "center";
-          ctx.fillText(tick(v), x + i * bw, y + 12 + 14);
+          ctx.fillText(inches ? inchText(v) : v === 0.25 ? "¼" : tick(v), x + i * bw, y + 12 + 14);
         });
         ctx.textAlign = "left";
       } else {

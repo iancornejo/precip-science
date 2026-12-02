@@ -1,7 +1,7 @@
 // A one-line text summary of the frame in view, for screen readers and the time bar.
 // Lower zooms keep each block's highest code, so "the highest value in view" is exact at any
 // zoom; which classes appear is exact for the top class and may miss small patches of others.
-import { cell, convectivity, convectivityClass, dbz, family, FLAG_NAMES, formatNumber, formatRate, MISSING, NO_COVERAGE, rainRate, viewOf, type LayerId } from "./layers";
+import { getPrecipUnits, inchText, cell, convectivity, convectivityClass, dbz, family, FLAG_NAMES, formatNumber, formatRate, MISSING, NO_COVERAGE, rainRate, viewOf, type LayerId } from "./layers";
 
 function maxCode(hist: Uint32Array, lo: number, hi: number): number {
   for (let c = hi; c >= lo; c--) if (hist[c] > 0) return c;
@@ -32,7 +32,7 @@ export function summarize(layer: LayerId, hist: Uint32Array): string {
   }
   if (family(layer) === "qpe48") {
     const c = maxCode(hist, 1, 250);
-    return c < 0 || rainRate(c) < 0.25 ? "No precipitation in view over the 48 h." : `Highest 48-h total in view: ${formatRate(rainRate(c))} mm.`;
+    return c < 0 || rainRate(c) < 0.25 ? "No precipitation in view over the 48 h." : getPrecipUnits() === "in" ? `Highest 48-h total in view: ${inchText(rainRate(c))} in.` : `Highest 48-h total in view: ${formatRate(rainRate(c))} mm.`;
   }
   switch (layer) {
     case "echo_type": {

@@ -42,6 +42,8 @@ const cache = new Map<string, Palette>();
 
 /** The palette for a layer: `wanted` if it exists (?palette=artglass), else the layer's default. */
 export function palette(layer: LayerId, wanted?: string | null): Palette {
+  const iso = wanted ? /^iso(\d+)$/.exec(wanted) : null;
+  if (iso) return isolated(layer, Number(iso[1]));
   const entry = raw.layers[layer];
   const id = wanted && entry.palettes[wanted] ? wanted : entry.default;
   const key = `${layer}/${id}`;
@@ -49,6 +51,23 @@ export function palette(layer: LayerId, wanted?: string | null): Palette {
   if (!p) {
     const rgba = hexToBytes(entry.palettes[id].lut);
     p = { id, label: entry.palettes[id].label, rgba, chunks: paletteChunks(echoOnly(rgba)), legend: entry.palettes[id].legend };
+    cache.set(key, p);
+  }
+  return p;
+}
+
+/**
+ * The ID map with one matrix cell shown alone (Ian, Dec 2: choose a cell in the legend): the other
+ * cells go clear; missing and no coverage keep their wash.
+ */
+function isolated(layer: LayerId, code: number): Palette {
+  const key = `${layer}/iso${code}`;
+  let p = cache.get(key);
+  if (!p) {
+    const base = palette(layer);
+    const rgba = base.rgba.slice();
+    for (let c = 1; c <= 16; c++) if (c !== code) rgba[4 * c + 3] = 0;
+    p = { ...base, id: `iso${code}`, rgba, chunks: paletteChunks(echoOnly(rgba)) };
     cache.set(key, p);
   }
   return p;

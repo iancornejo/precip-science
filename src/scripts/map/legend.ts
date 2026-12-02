@@ -1,6 +1,6 @@
 // The legend for the layer on screen, from the palette's legend spec (colormaps.json).
 import type { Palette } from "./colors";
-import { formatNumber, VIEWS, VIEW_NAMES, type View } from "./layers";
+import { formatNumber, inchText, VIEWS, VIEW_NAMES, type PrecipUnits, type View } from "./layers";
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
@@ -10,7 +10,8 @@ function pos(v: number, min: number, max: number, log: boolean): number {
 }
 
 function tick(v: number): string {
-  if (Math.abs(v) >= 1 || v === 0) return formatNumber(v, 0);
+  if (v === 0.25) return "¼";                                     // the QPE maps' floor (Ian, Dec 2)
+  if (Number.isInteger(v)) return formatNumber(v, 0);
   return formatNumber(v, Number.isInteger(v * 10) ? 1 : 2);     // 0.25 mm, the QPE maps' floor
 }
 
@@ -21,41 +22,75 @@ export function infoLink(href: string, what: string): string {
   return `<a class="map-info" href="${href}" title="About ${esc(what)}" aria-label="About ${esc(what)}">${INFO_SVG}</a>`;
 }
 
-const num = (v: number) => (Number.isInteger(v) ? String(v) : String(v));
-
 /**
  * S20's legend: the 4 x 4 matrix itself, rates up the side (highest at the top), durations along the
- * bottom. The cell under the pointer or the pinned point is outlined (highlightCell).
+ * bottom (Ian, Dec 2). With nothing pinned, each cell shows its share of the rain area in view and a
+ * click isolates it on the map; with a point pinned, the shares give way to that point's rain periods
+ * as dots, the mapped one ringed. The cell under the pointer is outlined (highlightCell).
  */
 function matrixHtml(L: Extract<Palette["legend"], { kind: "matrix" }>): string {
   const cells: string[] = [];
   for (let row = 3; row >= 0; row--) {
     for (let col = 0; col < 4; col++) {
       const code = 1 + 4 * col + row;
-      cells.push(`<span class="map-cell" data-code="${code}" style="background:${L.colors[code - 1]}"></span>`);
+      const dark = row >= 2 || (row === 1 && col !== 1);
+      cells.push(`<button type="button" class="map-cell${dark ? " is-dark" : ""}" data-cell="${code}" style="background:${L.colors[code - 1]}" aria-pressed="false"><span class="map-cell-pct"></span></button>`);
     }
   }
-  const rowTicks = [3, 2, 1].map((r) => `<span style="top:${(((3 - r) + 1) * 25).toFixed(0)}%">${num(L.rows[r])}</span>`).join("");
-  const colTicks = L.cols.map((c, i) => `<span style="left:${(i * 25).toFixed(0)}%">${num(c)}</span>`).join("");
-  return `<div class="map-matrix-wrap" aria-hidden="true">
-      <div class="map-matrix-y"><span class="map-axis-name">Average rate (${esc(L.rowUnits)}${L.rowNote ? `, ${esc(L.rowNote)}` : ""})</span><div class="map-matrix-yticks">${rowTicks}</div></div>
-      <div><div class="map-matrix">${cells.join("")}</div>
-      <div class="map-ticks map-matrix-xticks">${colTicks}</div>
-      <p class="map-axis-name">Duration of the wettest period (${esc(L.colUnits)})</p></div>
+  const rowTicks = [3, 2, 1].map((r) => `<span style="top:${(((3 - r) + 1) * 25).toFixed(0)}%">${tick(L.rows[r])}</span>`).join("");
+  const colTicks = L.cols.map((c, i) => `<span style="left:${(i * 25).toFixed(0)}%">${tick(c)}</span>`).join("");
+  return `<div class="map-matrix-wrap">
+      <div class="map-matrix-y" aria-hidden="true"><span class="map-axis-name"><span class="ovl">rate</span> (${esc(L.rowUnits)}${L.rowNote ? `, ${esc(L.rowNote)}` : ""})</span><div class="map-matrix-yticks">${rowTicks}</div></div>
+      <div><div class="map-matrix-box"><div class="map-matrix" role="group" aria-label="Matrix cells: choose one to show only it on the map">${cells.join("")}</div><svg class="map-matrix-dots" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"></svg></div>
+      <div class="map-ticks map-matrix-xticks" aria-hidden="true">${colTicks}</div>
+      <p class="map-axis-name" aria-hidden="true">Duration (${esc(L.colUnits)})</p></div>
     </div>
-    <p class="visually-hidden">A 4 by 4 grid: duration columns ${L.cols.join(", ")} ${esc(L.colUnits)}; average-rate rows from ${L.rows.join(", ")} ${esc(L.rowUnits)}. Hue shows duration, darkness shows rate.</p>
-    <p class="map-legend-foot"><span class="swatch swatch-none"></span>No rain period in the 48 h</p>`;
+    <p class="map-matrix-note muted"></p>
+    <p class="visually-hidden">A 4 by 4 grid: duration columns ${L.cols.join(", ")} ${esc(L.colUnits)}; average-rate rows from ${L.rows.join(", ")} ${esc(L.rowUnits)}. Hue shows duration, darkness shows rate.</p>`;
 }
 
 /** Outline the matrix cell with this code (1-16); anything else clears it. */
 export function highlightCell(root: HTMLElement, code: number | null) {
   root.querySelectorAll(".map-cell.is-here").forEach((e) => e.classList.remove("is-here"));
-  if (code !== null && code >= 1 && code <= 16) root.querySelector(`.map-cell[data-code="${code}"]`)?.classList.add("is-here");
+  if (code !== null && code >= 1 && code <= 16) root.querySelector(`.map-cell[data-cell="${code}"]`)?.classList.add("is-here");
+}
+
+/** Each cell's share (0-1) of the rain area in view, or null to clear them. */
+export function setShares(root: HTMLElement, shares: number[] | null) {
+  root.querySelectorAll<HTMLElement>(".map-cell").forEach((el) => {
+    const s = shares ? shares[Number(el.dataset.cell) - 1] : null;
+    el.querySelector(".map-cell-pct")!.textContent = s === null ? "" : s === 0 ? "" : s < 0.005 ? "<1" : String(Math.round(100 * s));
+  });
+  const note = root.querySelector<HTMLElement>(".map-matrix-note");
+  if (note && !root.querySelector(".map-matrix-box.has-dots")) note.textContent = shares ? "% of the rain area in view · choose a cell to show only it" : "";
+}
+
+/** The cell shown alone on the map (1-16), or null for all. */
+export function setIsolated(root: HTMLElement, code: number | null) {
+  root.querySelector(".map-matrix")?.classList.toggle("is-isolating", code !== null);
+  root.querySelectorAll<HTMLElement>(".map-cell").forEach((el) => el.setAttribute("aria-pressed", String(Number(el.dataset.cell) === code)));
+}
+
+export interface Dot { x: number; y: number; mapped: boolean; label: string }
+
+/** A pinned point's rain periods on the matrix (x, y in 0-100 of the grid), or null to clear. */
+export function setDots(root: HTMLElement, dots: Dot[] | null, note = "") {
+  const box = root.querySelector(".map-matrix-box");
+  const svg = root.querySelector<SVGSVGElement>(".map-matrix-dots");
+  if (!box || !svg) return;
+  box.classList.toggle("has-dots", !!dots);
+  svg.innerHTML = (dots ?? []).map((d) => d.mapped
+    ? `<circle cx="${d.x.toFixed(1)}" cy="${d.y.toFixed(1)}" r="5.2" class="dot-ring" vector-effect="non-scaling-stroke"><title>${esc(d.label)}</title></circle><circle cx="${d.x.toFixed(1)}" cy="${d.y.toFixed(1)}" r="2.6" class="dot dot-mapped"/>`
+    : `<circle cx="${d.x.toFixed(1)}" cy="${d.y.toFixed(1)}" r="2.4" class="dot"><title>${esc(d.label)}</title></circle>`).join("");
+  const n = root.querySelector<HTMLElement>(".map-matrix-note");
+  if (n) n.textContent = dots ? note : "";
 }
 
 /** `short`: the layer's shorthand (HTML, layers.ts), shown before the title. `view`: S20's Rain/Snow/All switch. */
-export function legendHtml(title: string, p: Palette, choices: { id: string; label: string }[], page?: string, short?: string, view?: View): string {
+export function legendHtml(title: string, p: Palette, choices: { id: string; label: string }[], page?: string, short?: string, view?: View,
+  precip?: PrecipUnits): string {
   const L = p.legend;
+  const inches = precip === "in" && L.kind === "binned" && L.units === "mm";
   let body: string;
   if (L.kind === "matrix") {
     body = matrixHtml(L);
@@ -63,7 +98,8 @@ export function legendHtml(title: string, p: Palette, choices: { id: string; lab
     const n = L.colors.length;
     const boxes = L.colors.map((c) => `<span style="background:${c}"></span>`).join("");
     const ticks = L.edges
-      .map((v, i) => (L.labels.includes(v) ? `<span style="left:${((i / n) * 100).toFixed(2)}%">${tick(v)}</span>` : ""))
+      .map((v, i) => (L.labels.includes(v) && !(inches && v === 2)     // in inches, 0.01 and 0.08 would touch
+        ? `<span style="left:${((i / n) * 100).toFixed(2)}%">${inches ? inchText(v) : tick(v)}</span>` : ""))
       .join("");
     body = `<div class="map-bins" aria-hidden="true">${boxes}</div>
       <div class="map-ticks map-ticks-bins" aria-hidden="true">${ticks}</div>
@@ -90,7 +126,7 @@ export function legendHtml(title: string, p: Palette, choices: { id: string; lab
       ${bands ? `<div class="map-bands" aria-hidden="true">${bands}</div>` : ""}
       <p class="visually-hidden">Scale from ${tick(L.min)} to ${tick(L.max)} ${esc(L.units)}${log ? ", logarithmic" : ""}.</p>`;
   }
-  const units = L.kind !== "categorical" && L.kind !== "matrix" && L.units ? ` <span class="muted">(${esc(L.units)})</span>` : "";
+  const units = L.kind !== "categorical" && L.kind !== "matrix" && L.units ? ` <span class="muted">(${inches ? "in" : esc(L.units)})</span>` : "";
   const swap = choices.length > 1
     ? `<span class="map-pal" role="radiogroup" aria-label="Colors">${choices
         .map((c) => `<button type="button" role="radio" class="map-pal-btn" data-pal="${c.id}" aria-checked="${c.id === p.id}">${esc(c.label)}</button>`)
@@ -101,8 +137,13 @@ export function legendHtml(title: string, p: Palette, choices: { id: string; lab
         .map((v) => `<button type="button" role="radio" class="map-pal-btn" data-view="${v}" aria-checked="${v === view}">${VIEW_NAMES[v]}</button>`)
         .join("")}</span>`
     : "";
+  const unitSwitch = precip
+    ? `<span class="map-pal map-units" role="radiogroup" aria-label="Units">${(["mm", "in"] as const)
+        .map((u) => `<button type="button" role="radio" class="map-pal-btn" data-units="${u}" aria-checked="${u === precip}">${u}</button>`)
+        .join("")}</span>`
+    : "";
   const info = page ? infoLink(page, title) : "";
   const sym = short ? `<span class="map-short">${short}</span>` : "";
-  return `<div class="map-legend-head"><p class="map-legend-title">${sym}${esc(title)}${units}${info}</p>${views}${swap}</div>${body}
+  return `<div class="map-legend-head"><p class="map-legend-title">${sym}${esc(title)}${units}${info}</p>${views}${unitSwitch}${swap}</div>${body}
     <p class="map-legend-foot"><span class="swatch swatch-nocov"></span>No radar coverage</p>`;
 }
