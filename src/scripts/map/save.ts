@@ -265,7 +265,7 @@ function legendCard(ctx: CanvasRenderingContext2D, p: Palette, title: string, w:
         ctx.font = font(400, 12);
         ctx.fillStyle = UMBER;
         L.edges.forEach((v, i) => {
-          if (!L.labels.includes(v) || (inches && v === 2)) return;
+          if (!L.labels.includes(v) || (inches && v === L.labels[1])) return;
           ctx.textAlign = i === 0 ? "left" : "center";
           ctx.fillText(inches ? inchText(v) : v === 0.25 ? "¼" : tick(v), x + i * bw, y + 12 + 14);
         });

@@ -100,7 +100,7 @@ export function legendHtml(title: string, p: Palette, choices: { id: string; lab
     const n = L.colors.length;
     const boxes = L.colors.map((c) => `<span style="background:${c}"></span>`).join("");
     const ticks = L.edges
-      .map((v, i) => (L.labels.includes(v) && !(inches && v === 2)     // in inches, 0.01 and 0.08 would touch
+      .map((v, i) => (L.labels.includes(v) && !(inches && v === L.labels[1])     // in inches, 0.01 and 0.08 (0.04 for snow) would touch
         ? `<span style="left:${((i / n) * 100).toFixed(2)}%">${inches ? inchText(v) : tick(v)}</span>` : ""))
       .join("");
     body = `<div class="map-bins" aria-hidden="true">${boxes}</div>

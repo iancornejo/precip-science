@@ -36,6 +36,16 @@ QPE_EDGES = [0.25, 1, 2, 6, 10, 15, 20, 30, 40, 50, 70, 90, 110, 130, 150, 200, 
 QPE_COLORS = ["#D9D9D9", "#CCE6FF", "#99CCFF", "#66B2FF", "#3399FF", "#1F78B4", "#FFFF99", "#FFCC66",
               "#FF9933", "#FF6600", "#E31A1C", "#B10026", "#800026", "#6A3D9A", "#9E6DB5", "#D4B9DA"]
 
+# Snow's 48-hr totals, liquid equivalent (Ian, Dec 2): on the rain scale a light snow (1-5 mm) took about a
+# bin and a half and a heavy one (25-50 mm) landed in colors that read as moderate rain. Greens to 10 mm (so
+# the Snow view doesn't look like the Rain view), then violets, magentas and red over 100 mm. Nudged in
+# CAM02-UCS until every pair of bins, not just neighbors, stays at least 6.6 apart under deutan, protan and
+# tritan simulations (design/map/snow_qpe_check.py); the rain scale's closest pair is 1.4 (protan).
+SNOW_QPE_EDGES = [0.25, 0.5, 1, 2, 3, 5, 7.5, 10, 15, 20, 25, 30, 40, 50, 75, 100, 150]
+SNOW_QPE_COLORS = ["#d9d9d9", "#a0ecb0", "#71db95", "#29bf78", "#009d65", "#007750", "#00543b", "#c2b5e0",
+                   "#a889d6", "#8761bd", "#7326bf", "#ef96c7", "#ca69b6", "#ac379a", "#7e1270", "#cc1426"]
+SNOW_QPE_LABELS = [0.25, 1, 3, 7.5, 15, 25, 40, 75, 150]
+
 
 def _hex(rgb) -> str:
     return "#" + "".join(f"{int(round(c * 255)):02x}" for c in rgb)
@@ -74,24 +84,28 @@ def matrix_palette(view: str, which: str = "cvd") -> dict:
                        "colUnits": "hr", "rowUnits": "mm/hr", "rowNote": ""}}
 
 
-def qpe_palette() -> dict:
+def qpe_palette(view: str = "all") -> dict:
+    """The 48-hr total: Ian's rain scale for Rain and All, the snow scale for Snow (liquid equivalent)."""
+    snow = view == "snow"
+    edges, colors = (SNOW_QPE_EDGES, SNOW_QPE_COLORS) if snow else (QPE_EDGES, QPE_COLORS)
     lut = _base()
     for code in range(1, 251):
         mm = 0.1 * 10 ** ((code - 1) / 60.0)
-        if mm < QPE_EDGES[0] - 1e-9:
+        if mm < edges[0] - 1e-9:
             continue                      # below 0.25 mm: clear, as the ID maps' rain hour
-        i = max(k for k, e in enumerate(QPE_EDGES[:-1]) if mm >= e - 1e-9)
-        lut[code] = (*_rgb(QPE_COLORS[i]), 255)
-    return {"label": "Ian's", "lut": _lut_hex(lut),
-            "legend": {"kind": "binned", "units": "mm", "edges": QPE_EDGES, "colors": QPE_COLORS,
-                       "labels": [0.25, 2, 10, 20, 40, 70, 110, 150, 300]}}
+        i = max(k for k, e in enumerate(edges[:-1]) if mm >= e - 1e-9)
+        lut[code] = (*_rgb(colors[i]), 255)
+    return {"label": "Snow" if snow else "Ian's", "lut": _lut_hex(lut),
+            "legend": {"kind": "binned", "units": "mm", "edges": edges, "colors": colors,
+                       "labels": SNOW_QPE_LABELS if snow else [0.25, 2, 10, 20, 40, 70, 110, 150, 300]}}
 
 
 def layers() -> dict:
     out = {}
     for v in ("all", "rain", "snow"):
         out[f"idur_{v}"] = {"default": "cvd", "palettes": {"cvd": matrix_palette(v, "cvd"), "legacy": matrix_palette(v, "legacy")}}
-        out[f"qpe48_{v}"] = {"default": "ian", "palettes": {"ian": qpe_palette()}}
+        out[f"qpe48_{v}"] = ({"default": "snow", "palettes": {"snow": qpe_palette("snow")}} if v == "snow"
+                             else {"default": "ian", "palettes": {"ian": qpe_palette(v)}})
     return out
 
 
