@@ -37,8 +37,8 @@ The method comes from a study of extreme mei-yu rainfall over Taiwan (Cornejo et
 
 ## On the map
 
-Choose **ID** for the intensity–duration map or **P<sub>48</sub>** for the 48-hour total, and switch between Rain, Snow and All above the legend. The legend is the matrix itself: the cell under your pointer, or at a pinned point, is outlined, and the point panel spells it out (for example, "12–24 h at 2.5–7.5 mm/h"). A new map comes about an hour and a half after each hour, once MRMS's gauge-corrected estimate is in.
+Choose **ID** for the intensity–duration map or **P<sub>48</sub>** for the 48-hour total, and switch between Rain, Snow and All above the legend. The legend is the matrix itself. Each cell shows its share of the rain area in view, and choosing a cell shows only that cell on the map. The cell under your pointer is outlined, and the point panel spells it out (for example, "12–24 h at 2.5–7.5 mm/h"). Pin a point and the matrix shows every rain period there in the 48 hours as a dot, with the mapped one ringed. A new map comes about an hour and a half after each hour, once MRMS's gauge-corrected estimate is in.
 
 ## Where it stands
 
-Running on the server since December 2, 2026. Next, pinning a point will list every rain period there, with the mapped one highlighted.
+Running on the server since December 2, 2026. Color-blind-safe and snow-specific matrix colors are planned.
