@@ -98,7 +98,38 @@ function writeHash() {
   const h = new URLSearchParams(location.hash.slice(1));
   h.set("layer", state.layer);
   h.set("loop", String(cfg.windows[state.win].hours));
-  history.replaceState(null, "", `${location.pathname}${location.search}#${h.toString().replace(/%2F/g, "/")}`);
+  setHash(h);
+}
+
+function setHash(h: URLSearchParams) {
+  history.replaceState(null, "", `${location.pathname}${location.search}#${h.toString().replace(/%2F/g, "/").replace(/%2C/g, ",")}`);
+}
+
+/**
+ * The pinned point rides in the link (wishlist, Nov 30): #pin=lat,lon, plus &place= when it came from
+ * the search, so a shared link opens on the same spot with its panel. Four decimals is about 10 m.
+ */
+function hashPin(): { lon: number; lat: number; place: string | null } | null {
+  const h = new URLSearchParams(location.hash.slice(1));
+  const m = /^\s*(-?\d{1,2}(?:\.\d+)?),\s*(-?\d{1,3}(?:\.\d+)?)\s*$/.exec(h.get("pin") ?? "");
+  if (!m) return null;
+  const lat = Number(m[1]), lon = Number(m[2]);
+  if (!(Math.abs(lat) <= 85 && Math.abs(lon) <= 180)) return null;
+  const place = (h.get("place") ?? "").trim().slice(0, 80);
+  return { lat, lon, place: place || null };
+}
+
+function writePin() {
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (pinned) {
+    h.set("pin", `${pinned.lat.toFixed(4)},${pinned.lon.toFixed(4)}`);
+    if (pinnedPlace) h.set("place", pinnedPlace);
+    else h.delete("place");
+  } else {
+    h.delete("pin");
+    h.delete("place");
+  }
+  setHash(h);
 }
 
 const pal = (layer: LayerId): Palette =>
@@ -353,6 +384,7 @@ function pin(lon: number, lat: number, place: string | null = null, settle = tru
   pinMarker.setLngLat([lon, lat]).addTo(map);
   panel.show(panelContext(), lon, lat, true, place);
   updateDots();
+  writePin();
   if (settle) settlePin();
   if (!ui.saveForm.hidden && !saving) updateSaveForm();
 }
@@ -363,6 +395,7 @@ function unpin() {
   pinMarker?.remove();
   panel.hide();
   updateDots();
+  writePin();
   if (!ui.saveForm.hidden && !saving) updateSaveForm();
 }
 
@@ -1285,6 +1318,12 @@ async function start() {
   }
   app.dataset.state = "ready";
   writeHash();
+  // a link with a pinned point opens on it, with its panel (a link without a view centres on it)
+  const linked = hashPin();
+  if (linked) {
+    if (!/(^|[#&])view=/.test(location.hash)) map.jumpTo({ center: [linked.lon, linked.lat], zoom: Math.max(map.getZoom(), 7) });
+    pin(linked.lon, linked.lat, linked.place);
+  }
   (ui.layers.elements.namedItem("layer") as RadioNodeList).value = menuValue(state.layer);
   (ui.windows.elements.namedItem("loop") as RadioNodeList).value = String(state.win);
 

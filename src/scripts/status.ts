@@ -29,13 +29,15 @@ const $ = (id: string) => document.getElementById(id)!;
 const SILENT_MIN = 10;          // no report for this long: the server is probably off, frozen or offline
 
 const CHECK_NAMES: Record<string, string> = {
-  layers: "Map layers are current", hourly: "Hourly maps are current", power: "On the charger", battery: "Battery above 20 %",
+  layers: "Map layers are current", hourly: "Hourly maps are current", storms: "Storms are current",
+  power: "On the charger", battery: "Battery above 20 %",
   disk: "Disk under 80 %", cpu: "CPU under 90 °C", cleanup: "Hourly cleanup ran",
   "r2-50": "R2 under 50 % of the free tier", "r2-80": "R2 under 80 % of the free tier", backup: "Weekly backup landed",
 };
 const DISK_NAMES: Record<string, string> = { ssd: "Internal SSD", archive: "4 TB drive" };
 const JOB_NAMES: Record<string, string> = {
   fetch: "Download (every minute)", process: "Processing", publish: "Upload", cleanup: "Cleanup (hourly)",
+  titan: "Storms (TITAN 2D, every scan)",
 };
 
 type Tone = "ok" | "warn" | "bad" | "off";
@@ -83,12 +85,23 @@ function renderLayers(r: Report, now: number) {
     const state = age == null ? badge("bad", "No frames") : late! < limit ? badge("ok", "Current") : badge("bad", "Behind");
     return `<tr><th scope="row">${esc(label)}</th><td class="st-nowrap">${Number.isFinite(t) ? localClock(t) : "none"}</td>
       <td class="st-num st-nowrap">${age == null ? "" : ageText(age)}</td><td>${state}</td></tr>`;
-  }).join("");
+  }).join("") + stormsRow(r, now);
   const hourly = groups.some(({ ids }) => ids.length > 1 && ids.some((id) => r.layers[id]));
   $("st-layers").innerHTML = `<table class="st-table"><thead><tr><th scope="col">Layer</th><th scope="col">Newest frame</th>
     <th scope="col">Age</th><th scope="col">State</th></tr></thead><tbody>${rows}</tbody></table>
     ${hourly ? `<p class="st-note">Intensity–duration and 48-hr precip come once an hour, in All, Rain and Snow views, about 70 minutes after the hour they end on; each covers the 48 hours up to that hour. They count as current until they're an hour overdue.</p>` : ""}
     ${r.pipeline.uploads === "paused" ? `<p class="st-note">${badge("warn", "Uploads paused")} New frames wait on the server until uploads resume.</p>` : ""}`;
+}
+
+/** S11's storm files (TITAN 2D, one a scan), once they're live; current under 10 min, like the map's layers. */
+function stormsRow(r: Report, now: number): string {
+  const s = (r.layers as Record<string, { latest: string | null; age_min: number | null } | undefined>)["storms"];
+  if (!s) return "";
+  const t = s.latest ? Date.parse(s.latest) : NaN;
+  const age = Number.isFinite(t) ? (now - t) / 60e3 : null;
+  const state = age == null ? badge("bad", "No files") : age < 10 ? badge("ok", "Current") : badge("bad", "Behind");
+  return `<tr><th scope="row">Storms (TITAN 2D)</th><td class="st-nowrap">${Number.isFinite(t) ? localClock(t) : "none"}</td>
+      <td class="st-num st-nowrap">${age == null ? "" : ageText(age)}</td><td>${state}</td></tr>`;
 }
 
 function renderChecks(r: Report) {
