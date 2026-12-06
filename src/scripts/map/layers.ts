@@ -5,12 +5,16 @@
 
 export type View = "all" | "rain" | "snow";
 export type LayerId = "echo_type" | "convectivity" | "composite" | "precip_rate" | "precip_flag"
-  | `idur_${View}` | `qpe48_${View}` | "qpe1h" | "snow_share1h";
+  | `idur_${View}` | `qpe48_${View}` | "qpe1h" | "snow_share1h" | "storms";
 export const VIEWS: View[] = ["all", "rain", "snow"];
 export const VIEW_NAMES: Record<View, string> = { all: "All", rain: "Rain", snow: "Snow" };
 /** The 2-min layers, then S20's hourly ones (intensity-duration and 48-h precipitation, per view). */
 export const BASE_LAYERS: LayerId[] = ["echo_type", "convectivity", "composite", "precip_rate", "precip_flag"];
-export const LAYER_ORDER: LayerId[] = [...BASE_LAYERS, ...VIEWS.map((v) => `idur_${v}` as LayerId), ...VIEWS.map((v) => `qpe48_${v}` as LayerId)];
+export const LAYER_ORDER: LayerId[] = [...BASE_LAYERS, ...VIEWS.map((v) => `idur_${v}` as LayerId), ...VIEWS.map((v) => `qpe48_${v}` as LayerId), "storms"];
+/** S12: TITAN's storms, drawn over the composite reflectivity at the same time (storms.ts). */
+export const isStorms = (layer: LayerId) => layer === "storms";
+/** The layer whose frames are drawn as the raster: the storm layer's is the composite. */
+export const rasterOf = (layer: LayerId): LayerId => (layer === "storms" ? "composite" : layer);
 /** Not drawn: each hour's QPE and snow share, for a pinned point's precip periods (idurpoint.ts). */
 export const HOURLY_INPUTS: LayerId[] = ["qpe1h", "snow_share1h"];
 
@@ -35,7 +39,7 @@ export interface LayerInfo {
   short: string;          // shorthand, HTML (Ian, Nov 30): the phone chips show only this
   title: string;          // legend title
   page: string;           // its product page, linked by the (i) beside the legend title
-  group: "EcConus 2D" | "MRMS" | "Intensity–duration";
+  group: "EcConus 2D" | "MRMS" | "Intensity–duration" | "Storms";
   key: string;            // keyboard shortcut
 }
 
@@ -55,6 +59,7 @@ export const LAYERS: Record<LayerId, LayerInfo> = {
   ])),
   qpe1h: { label: "1-hr precip", short: "P<sub>1</sub>", title: "Precipitation, 1 hr", page: "/products/intensity-duration/", group: "Intensity–duration", key: "" },
   snow_share1h: { label: "Snow share", short: "S", title: "Snow share of the hour", page: "/products/intensity-duration/", group: "Intensity–duration", key: "" },
+  storms: { label: "Storms", short: "ST", title: "Storms (TITAN)", page: "/products/storms/", group: "Storms", key: "8" },
 } as Record<LayerId, LayerInfo>;
 
 /** P48's units: mm by default, inches on its legend's switch (Ian, Dec 2; the ID map stays metric). */
@@ -116,6 +121,7 @@ export const NUM_WIDTH: Partial<Record<LayerId, number>> = {
 export function describe(layer: LayerId, code: number): Reading {
   if (code === NO_COVERAGE) return { text: "No coverage", value: null, code };
   if (code === MISSING) return { text: "Missing", value: null, code };
+  if (layer === "storms") return describe("composite", code);
   switch (layer) {
     case "echo_type":
       return { text: ECHO_NAMES[code] ?? `Code ${code}`, value: code, code };

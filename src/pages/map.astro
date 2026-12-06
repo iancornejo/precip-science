@@ -15,6 +15,7 @@ const config = {
   defaultLayer: MAP.default_layer,
   windows: MAP.windows.map((w) => ({ hours: w.hours, step: w.step_minutes })),
   staleMin: MAP.stale_after_minutes,
+  storms: MAP.storms,
 };
 // page: where each group's (i) leads (wishlist item 1, Nov 30); the legend title has one for the layer on screen.
 // Each layer shows its shorthand (layers.ts) beside its name; phones show the shorthand alone.
@@ -23,6 +24,8 @@ const groups: { name: string; page: string; layers: LayerId[] }[] = [
   { name: "MRMS", page: "/products/ecconus/#the-raw-mrms-layers", layers: ["composite", "precip_rate", "precip_flag"] },
   // S20 (Dec 2): one entry per layer; the legend switches Rain, Snow and All
   { name: "Intensity–duration", page: "/products/intensity-duration/", layers: ["idur_all", "qpe48_all"] },
+  // S12: hidden unless map.yaml's storms is "on", or "preview" with ?storms in the address (main.ts)
+  { name: "Storms", page: "/products/storms/", layers: ["storms"] },
 ];
 const INFO = `<svg class="map-info-icon" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="8" cy="8" r="6.6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 7.2v4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="8" cy="4.9" r="0.95" fill="currentColor"/></svg>`;
 const icon = {
@@ -51,7 +54,7 @@ const icon = {
       <div class="map-drawer map-drawer-layers" data-drawer="layers" data-side="left">
       <form id="map-layers" class="map-card map-layers" aria-label="Map layer">
         {groups.map((g) => (
-          <fieldset>
+          <fieldset class={g.name === "Storms" ? "map-storms-group" : undefined} hidden={g.name === "Storms" && MAP.storms !== "on"}>
             <legend>{g.name}<a class="map-info" href={g.page} title={`About ${g.name}`} aria-label={`About ${g.name}`} set:html={INFO} /></legend>
             {g.layers.map((id) => (
               <label class="map-choice" title={LAYERS[id].label}><input type="radio" name="layer" value={id} /><span class="map-short" set:html={LAYERS[id].short} /><span class="map-name">{LAYERS[id].label}</span></label>

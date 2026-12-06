@@ -21,12 +21,14 @@ export class FrameStore {
   catalogLoaded = 0;              // when we last read catalog.json (ms)
   versions: Partial<Record<LayerId, string>> = {};
   ecconus: IndexDoc["ecconus2d"] | undefined;
+  base: string | null = null;     // where the keys are (index.json's base_url, or the local override)
 
   constructor(private indexUrl: string, private catalogUrl: string, private baseOverride?: string) {}
 
   private merge(doc: IndexDoc, prune: boolean) {
     if (doc.schema !== 1) console.warn("index schema", doc.schema);
     const base = this.baseOverride ?? doc.base_url;
+    this.base = base;
     this.updated = Math.max(this.updated, Date.parse(doc.updated));
     this.ecconus = doc.ecconus2d ?? this.ecconus;
     for (const id of [...LAYER_ORDER, ...HOURLY_INPUTS]) {

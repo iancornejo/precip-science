@@ -17,14 +17,15 @@ import { Drawers, siteHeaderTab } from "./drawers";
 import type { Hit } from "./find";
 import { FindBox } from "./findbox";
 import { FrameStore, type Frame } from "./frames";
-import { family, isHourly, LAYERS, LAYER_ORDER, menuValue, NO_COVERAGE, setPrecipUnits, viewOf, WINDOW_HOURS, type LayerId, type PrecipUnits, type View } from "./layers";
-import { highlightCell, legendHtml, setDots, setIsolated, setShares } from "./legend";
+import { family, isHourly, isStorms, LAYERS, LAYER_ORDER, menuValue, NO_COVERAGE, rasterOf, setPrecipUnits, viewOf, WINDOW_HOURS, type LayerId, type PrecipUnits, type View } from "./layers";
+import { highlightCell, legendHtml, setDots, setIsolated, setShares, stormLegendHtml } from "./legend";
 import { pointDots } from "./idurpoint";
 import { onePixel, recolor } from "./png";
 import { latlon, PointPanel, readPoint, type PanelContext } from "./panel";
 import { RadarSites } from "./radars";
 import { histogram, type ViewBox } from "./sample";
 import { drawOverlays, gifWriter, loadFonts, outputSize, videoWriter, type LoopWriter, type PointInfo, type Scene } from "./save";
+import { StormLayer, type StormMode } from "./storms";
 import { summarize } from "./summary";
 import { ago, agoHtml, fileStamp, fixedDigits, localClock, stamp, utcClock, utcDay, utcStamp, windowStamp } from "./timefmt";
 
@@ -36,6 +37,7 @@ interface Config {
   defaultLayer: LayerId;
   windows: { hours: number; step: number }[];
   staleMin: number;
+  storms: "off" | "preview" | "on";
 }
 
 const cfg: Config = JSON.parse(document.getElementById("map-config")!.textContent!);
@@ -46,6 +48,8 @@ const params = new URLSearchParams(location.search);
 // Local testing: ?data=http://localhost:8787/ points the map at a local copy of the bucket.
 const local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 const dataOverride = local ? params.get("data") : null;
+// S12: the storm layer, everyone's at "on" (M3), or only at /map/?storms while it's a preview
+const stormsOn = cfg.storms === "on" || (cfg.storms === "preview" && params.has("storms"));
 const store = new FrameStore(
   dataOverride ? new URL("live/index.json", dataOverride).href : cfg.index,
   dataOverride ? new URL("live/catalog.json", dataOverride).href : cfg.catalog,
@@ -87,7 +91,7 @@ function savePalettes() {
 function readHash() {
   const h = new URLSearchParams(location.hash.slice(1));
   const l = h.get("layer") as LayerId | null;
-  if (l && LAYER_ORDER.includes(l)) state.layer = l;
+  if (l && LAYER_ORDER.includes(l) && (l !== "storms" || stormsOn)) state.layer = l;
   state.view = viewOf(state.layer) ?? state.view;
   const w = Number(h.get("loop"));
   const wi = cfg.windows.findIndex((x) => x.hours === w);
@@ -132,8 +136,11 @@ function writePin() {
   setHash(h);
 }
 
-const pal = (layer: LayerId): Palette =>
-  palette(layer, family(layer) === "idur" && state.isolate !== null ? `iso${state.isolate}` : state.pal[layer] ?? null);
+/** A layer's colors (the storm layer's raster is the composite, so its colors are the composite's). */
+const pal = (layer: LayerId): Palette => {
+  const l = rasterOf(layer);
+  return palette(l, family(l) === "idur" && state.isolate !== null ? `iso${state.isolate}` : state.pal[l] ?? null);
+};
 
 // ---------------------------------------------------------------- the frame protocol
 let noCov: Uint8Array | null = null;
@@ -162,6 +169,7 @@ let map: maplibregl.Map;
 let base: Basemap;
 let labelLayers: string[] = [];
 let radars: RadarSites | null = null;      // the radar sites, US and Canadian (S09), added once the map has loaded
+let storms: StormLayer | null = null;      // S12: TITAN's storms, added once the map has loaded
 
 function setLabels(on: boolean) {
   state.labels = on;
@@ -339,6 +347,10 @@ const finder = new FindBox($<HTMLFormElement>("#map-find"), (h) => goToPlace(h))
 /** A place from the search: fly there and pin it, named in the panel. */
 function goToPlace(h: Hit) {
   const zoom = Math.max(map.getZoom(), h.kind === "coords" ? 7 : 8);
+  if (isStorms(state.layer)) {                 // the storm layer pins nothing: just go there (Dec 3)
+    map.flyTo({ center: [h.lon, h.lat], zoom, maxDuration: 2000 });
+    return;
+  }
   const c = map.getCenter();
   const there = Math.abs(c.lng - h.lon) < 1e-5 && Math.abs(c.lat - h.lat) < 1e-5 && Math.abs(map.getZoom() - zoom) < 1e-3;
   if (!there) {
@@ -531,7 +543,7 @@ async function ensureRadar(f: Frame) {
 function addRadar(first: Frame, grid: ViewBox) {
   // Bottom to top: the two wash layers (missing, no coverage), then the two echo layers.
   for (const id of ["wash-a", "wash-b", "radar-a", "radar-b"]) {
-    const tpl = id.startsWith("wash") ? washTemplate(first, state.layer) : template(first, state.layer);
+    const tpl = id.startsWith("wash") ? washTemplate(first, rasterOf(state.layer)) : template(first, rasterOf(state.layer));
     map.addSource(id, {
       type: "raster",
       tiles: [tpl],
@@ -656,11 +668,33 @@ async function showIdx(i: number, announce = true, fadeMs = 0) {
   state.idx = Math.max(0, Math.min(state.loop.length - 1, i));
   updateTimeUi();
   const f = current()!;
-  await ensureRadar(f);
-  await display(f, state.layer, fadeMs);
+  await present(f, fadeMs, stormMode());
   if (announce && !state.playing) scheduleSummary();
   if (panel.visible) refreshPanel();
   if (pinned && !state.playing && family(state.layer) === "idur") updateDots();
+}
+
+/** How the storm layer draws tracks for what's on screen (storms.ts): playing, the newest scan, or held still. */
+function stormMode(): StormMode {
+  if (state.playing) return "play";
+  const latest = store.latest(state.layer), f = current();
+  return latest && f && f.t === latest.t ? "latest" : "still";
+}
+
+/**
+ * Show a frame of the layer on screen. The storm layer's frames are its storm files: their storms are
+ * drawn over the composite at the same time (D27's 2-min frames; older than 6 hr, the nearest one).
+ */
+async function present(f: Frame, fadeMs: number, mode: StormMode): Promise<boolean> {
+  if (!isStorms(state.layer)) {
+    await ensureRadar(f);
+    return display(f, state.layer, fadeMs);
+  }
+  const r = store.nearest("composite", f.t, 4);
+  const drawn = storms!.show(f, mode);
+  if (r) await ensureRadar(r);
+  await drawn;
+  return r ? display(r, "composite", fadeMs) : true;
 }
 
 // ---------------------------------------------------------------- summary, legend, panel
@@ -671,6 +705,10 @@ function scheduleSummary() {
     const f = current();
     if (!f || !state.grid) return;
     const b = map.getBounds();
+    if (isStorms(state.layer)) {                           // S12: the storms in view
+      ui.summary.textContent = `${LAYERS.storms.label}, ${stamp(f.t).text}. ${storms!.summary(b)}`;
+      return;
+    }
     const z = Math.max(0, Math.min(7, Math.round(map.getZoom() + 1)));
     try {
       const hist = await histogram(f.url, { west: b.getWest(), south: b.getSouth(), east: b.getEast(), north: b.getNorth() }, z, state.grid);
@@ -690,6 +728,12 @@ function scheduleSummary() {
 }
 
 function renderLegend() {
+  if (isStorms(state.layer)) {                             // S12: a time legend, with the reflectivity under it
+    ui.legend.dataset.kind = "storms";
+    ui.legend.innerHTML = stormLegendHtml(LAYERS.storms.title, LAYERS.storms.short, LAYERS.storms.page, pal("composite"))
+      + (radars?.legendHtml() ?? "");
+    return;
+  }
   ui.legend.dataset.kind = pal(state.layer).legend.kind;     // phones fit the matrix card to its matrix (map.css)
   ui.legend.innerHTML = legendHtml(LAYERS[state.layer].title, pal(state.layer), paletteChoices(state.layer), LAYERS[state.layer].page,
     LAYERS[state.layer].short, viewOf(state.layer) ?? undefined, family(state.layer) === "qpe48" ? state.precip : undefined)
@@ -756,7 +800,7 @@ async function setIsolate(code: number | null) {
   state.isolate = code;
   setIsolated(ui.legend, code);
   const f = current();
-  if (f) await display(f, state.layer);
+  if (f) await present(f, 0, stormMode());
 }
 
 async function setPrecip(u: PrecipUnits) {
@@ -776,7 +820,7 @@ async function setPalette(id: string) {
   savePalettes();
   renderLegend();
   const f = current();
-  if (f) await display(f, state.layer);
+  if (f) await present(f, 0, stormMode());
   if (panel.visible) refreshPanel();
 }
 
@@ -819,6 +863,10 @@ function zoomForTiles(): number {
 
 async function prefetch(frames: Frame[]) {
   if (!state.grid) return;
+  if (isStorms(state.layer)) {                             // the storm files, and the composites under them
+    storms!.prefetch(frames);
+    frames = frames.map((f) => store.nearest("composite", f.t, 4)).filter((f): f is Frame => !!f);
+  }
   const z = zoomForTiles();
   const b = map.getBounds();
   const g = state.grid;
@@ -869,12 +917,15 @@ async function play() {
 }
 
 function pause() {
+  const was = state.playing;
   state.playing = false;
   playToken++;
   ui.loading.hidden = true;
   ui.play.setAttribute("aria-pressed", "false");
   ui.play.setAttribute("aria-label", "Play");
   app.dataset.playing = "false";
+  // stopped: the storms get their whole tracks again (a loop plays with each file's hour of track)
+  if (was && isStorms(state.layer) && current()) storms!.show(current()!, stormMode());
   scheduleSummary();
 }
 
@@ -900,6 +951,10 @@ async function goLatest() {
 async function setLayer(layer: LayerId) {
   if (layer === state.layer) return;
   const t = current()?.t;
+  if (isStorms(layer) !== isStorms(state.layer)) {
+    storms?.setVisible(isStorms(layer));
+    if (isStorms(layer)) unpin();     // in the storm layer a tap picks a storm, not a point (Ian, Dec 3)
+  }
   if (family(layer) !== "idur" || viewOf(layer) !== viewOf(state.layer)) state.isolate = null;
   const fromWindows = windowMode(), toWindows = windowMode(layer);
   if (toWindows || (fromWindows && t !== undefined)) await ensureCatalog();
@@ -1162,7 +1217,8 @@ function exportScene(t: number, point: PointInfo | null): Scene {
     // lines break only between phrases (the spaces inside each phrase don't break)
     notes: [
       ["Experimental and unofficial.", "Not a forecast or warning."].map(nbsp).join(" "),
-      ["Radar: NOAA MRMS, not endorsed by NOAA", ...(radars?.credits() ?? []), basemapNote,
+      ["Radar: NOAA MRMS, not endorsed by NOAA", ...(isStorms(state.layer) ? ["Storms: TITAN (LROSE)"] : []),
+        ...(radars?.credits() ?? []), basemapNote,
         ...(state.terrain ? ["Terrain: Mapzen"] : [])].map(nbsp).join(" · "),
     ],
     point,
@@ -1242,7 +1298,7 @@ async function runSave(e: Event) {
         updateTimeUi();
         setSaveStatus(`Frame ${i + 1} of ${frames.length}…`);
       }
-      await display(f, state.layer, 0);
+      await present(f, 0, kind === "image" ? stormMode() : "play");
       await settle();
       await whenVisible();
       await grabInto(out, i === 0);
@@ -1266,7 +1322,7 @@ async function runSave(e: Event) {
       state.idx = Math.min(before.idx, state.loop.length - 1);
       state.follow = before.follow;
       updateTimeUi();
-      await display(current()!, state.layer, 0);
+      await present(current()!, 0, stormMode());
     }
     lockUi(false);
     updateSaveForm();
@@ -1303,6 +1359,16 @@ async function start() {
   const indexReady = store.refresh().then(() => true, (err) => { console.warn(err); return false; });
   await createMap();
   await new Promise<void>((resolve) => (map.loaded() ? resolve() : map.once("load", () => resolve())));
+  const stormFile = (name: string) => () => {
+    const v = store.versions.storms, b = store.base;
+    return v && b ? new URL(`live/titan2d/${v}/${name}`, b).href : null;
+  };
+  storms = new StormLayer(map, { trails: stormFile("trails.json"), tracks: stormFile("tracks.json") }, (text) => {
+    ui.loading.hidden = !text;
+    if (text) ui.loading.textContent = text;
+  });
+  if (stormsOn) document.querySelector<HTMLElement>(".map-storms-group")?.removeAttribute("hidden");
+  Object.assign((window as unknown as Record<string, object>).__map, { storms });   // for debugging and tests
   renderLegend();
   const ok = await indexReady;
   if (!ok) setBanner("Couldn't reach the frame list at data.precip.science. Trying again every minute.");
@@ -1311,7 +1377,10 @@ async function start() {
   rebuildLoop("latest");
   const first = current();
   if (first) {
-    await ensureRadar(first);
+    if (isStorms(state.layer)) {
+      storms.setVisible(true);
+      await present(first, 0, stormMode());
+    } else await ensureRadar(first);
     updateTimeUi();
     await whenIdle();
     scheduleSummary();
@@ -1443,7 +1512,7 @@ async function start() {
   const finePointer = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
   let hoverTimer: ReturnType<typeof setTimeout> | null = null;
   map.on("mousemove", (e) => {
-    if (!finePointer || pinned) return;
+    if (!finePointer || pinned || isStorms(state.layer)) return;
     if (hoverTimer) clearTimeout(hoverTimer);
     hoverTimer = setTimeout(() => panel.show(panelContext(), e.lngLat.lng, e.lngLat.lat, false), 120);
   });
@@ -1453,6 +1522,11 @@ async function start() {
   });
   map.on("click", (e) => {
     if (radars?.hit(e.point)) return;          // a radar site: its details, not a pinned point
+    if (isStorms(state.layer)) {               // a storm: its family is selected, with its numbers (D42)
+      const st = storms!.hit(e.point);
+      storms!.select(st ? st.family : null, st ?? undefined);
+      return;
+    }
     pin(e.lngLat.lng, e.lngLat.lat);
   });
   map.on("movestart", (e) => { if ((e as { originalEvent?: Event }).originalEvent) pinSettleUntil = 0; });
@@ -1465,7 +1539,7 @@ async function start() {
     if (t.closest("textarea, select, [contenteditable], input:not([type=radio]):not([type=range])")) return;
     if ([" ", "Enter", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(e.key)
         && t.closest("button, a, input")) return;
-    const layerKey = LAYER_ORDER.find((l) => LAYERS[l].key === e.key);
+    const layerKey = LAYER_ORDER.find((l) => LAYERS[l].key === e.key && (l !== "storms" || stormsOn));
     if (layerKey) { setLayer(fromMenu(layerKey)); e.preventDefault(); return; }
     switch (e.key) {
       case " ": case "k": if (!windowMode()) state.playing ? pause() : play(); e.preventDefault(); break;
@@ -1473,7 +1547,7 @@ async function start() {
       case ".": case "l": step(1); e.preventDefault(); break;
       case "n": goLatest(); break;
       case "?": ui.about.showModal(); break;
-      case "Escape": unpin(); break;
+      case "Escape": unpin(); storms?.select(null); break;
       case "t": openGoto(); e.preventDefault(); break;
       case "s": openSave(); e.preventDefault(); break;
       case "r": ui.radars.checked = !ui.radars.checked; radars?.set(ui.radars.checked); break;

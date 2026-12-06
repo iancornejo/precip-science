@@ -1,6 +1,7 @@
 // The legend for the layer on screen, from the palette's legend spec (colormaps.json).
 import type { Palette } from "./colors";
 import { formatNumber, inchText, VIEWS, VIEW_NAMES, type PrecipUnits, type View } from "./layers";
+import { AHEAD_MIN, PAST_MIN, TIME_STOPS, YOUNG_MIN } from "./stormstyle";
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
@@ -89,6 +90,54 @@ export function setDots(root: HTMLElement, dots: Dot[] | null, note = "") {
   if (n) n.textContent = dots ? note : "";
 }
 
+/** A continuous palette's color ramp, its ticks and bands. */
+function rampHtml(L: Extract<Palette["legend"], { kind: "continuous" }>): string {
+  const log = L.scale === "log";
+  const grad = L.stops.map((s) => `${s.color} ${pos(s.v, L.min, L.max, log).toFixed(2)}%`).join(", ");
+  const ticks = L.ticks
+    .map((v) => `<span style="left:${pos(v, L.min, L.max, log).toFixed(2)}%">${tick(v)}</span>`)
+    .join("");
+  const bands = (L.bands ?? [])
+    .map((b) => {
+      const a = pos(b.from, L.min, L.max, log);
+      const w = pos(b.to, L.min, L.max, log) - a;
+      return `<span style="left:${(a + w / 2).toFixed(2)}%">${esc(b.label)}</span>`;
+    })
+    .join("");
+  return `<div class="map-ramp" style="background:linear-gradient(to right, ${grad})" aria-hidden="true"></div>
+      <div class="map-ticks" aria-hidden="true">${ticks}</div>
+      ${bands ? `<div class="map-bands" aria-hidden="true">${bands}</div>` : ""}
+      <p class="visually-hidden">Scale from ${tick(L.min)} to ${tick(L.max)} ${esc(L.units)}${log ? ", logarithmic" : ""}.</p>`;
+}
+
+/**
+ * The storm layer's legend (S12): a time legend in place of a color bar (Ian, Dec 3). Behind each
+ * storm its whole track (D44), bluer and fainter with age; ahead of it, greener with lead, its
+ * forecast (dashed) or, scrolled back in time, what it went on to do (solid). Under the storms, the
+ * composite reflectivity's color bar, smaller.
+ */
+export function stormLegendHtml(title: string, short: string, page: string, zh: Palette): string {
+  const span = PAST_MIN + AHEAD_MIN;
+  const at = (m: number) => (((Math.max(-PAST_MIN, Math.min(AHEAD_MIN, m)) + PAST_MIN) / span) * 100).toFixed(2);
+  const grad = TIME_STOPS.map(([m, c]) => `${c} ${at(m)}%`).join(", ");
+  const hours = (m: number) => (m === 0 ? "now" : `${m < 0 ? "−" : "+"}${Math.abs(m) / 60} hr`);
+  const ticks = [-PAST_MIN, -60, 0, AHEAD_MIN].map((m) => `<span style="left:${at(m)}%">${hours(m)}</span>`).join("");
+  const line = (dash: boolean, color: string, faint = false) =>
+    `<svg width="26" height="10" viewBox="0 0 26 10" aria-hidden="true"><path d="M1 5h24" stroke="#F3ECDE" stroke-width="4.4" stroke-linecap="round"/><path d="M1 5h24" stroke="${color}" stroke-width="2.2"${dash ? ' stroke-dasharray="3.5 3"' : ' stroke-linecap="round"'}${faint ? ' opacity="0.4"' : ""}/></svg>`;
+  const zhBody = zh.legend.kind === "continuous" ? rampHtml(zh.legend) : "";
+  return `<div class="map-legend-head"><p class="map-legend-title"><span class="map-short">${short}</span>${esc(title)}${infoLink(page, title)}</p></div>
+    <div class="map-ramp map-time-ramp" style="background:linear-gradient(to right, ${grad})" aria-hidden="true"></div>
+    <div class="map-ticks" aria-hidden="true">${ticks}</div>
+    <ul class="map-legend-items map-storm-keys">
+      <li>${line(false, TIME_STOPS[1][1])}Track</li>
+      <li>${line(true, TIME_STOPS[4][1])}Forecast</li>
+      <li><span class="map-storm-young" aria-hidden="true"></span>New, under ${YOUNG_MIN} min</li>
+    </ul>
+    <p class="visually-hidden">Storm outlines over the composite reflectivity. Behind each storm, its whole track, bluer and fainter with age; ahead of it, greener with lead, its forecast to ${AHEAD_MIN} min (dashed) or, earlier in the loop, what it did next (solid). Storms first seen under ${YOUNG_MIN} min ago are faint and have no forecast.</p>
+    ${zhBody ? `<p class="map-legend-sub">Under them: reflectivity <span class="muted">(${esc(zh.legend.kind === "continuous" ? zh.legend.units : "")})</span></p><div class="map-legend-zh">${zhBody}</div>` : ""}
+    <p class="map-legend-foot"><span class="swatch swatch-nocov"></span>No radar coverage</p>`;
+}
+
 /** `short`: the layer's shorthand (HTML, layers.ts), shown before the title. `view`: S20's Rain/Snow/All switch. */
 export function legendHtml(title: string, p: Palette, choices: { id: string; label: string }[], page?: string, short?: string, view?: View,
   precip?: PrecipUnits): string {
@@ -112,22 +161,7 @@ export function legendHtml(title: string, p: Palette, choices: { id: string; lab
       .map((i) => `<li><span class="swatch" style="background:${i.color}"></span>${esc(i.label)}</li>`)
       .join("")}</ul>`;
   } else {
-    const log = L.scale === "log";
-    const grad = L.stops.map((s) => `${s.color} ${pos(s.v, L.min, L.max, log).toFixed(2)}%`).join(", ");
-    const ticks = L.ticks
-      .map((v) => `<span style="left:${pos(v, L.min, L.max, log).toFixed(2)}%">${tick(v)}</span>`)
-      .join("");
-    const bands = (L.bands ?? [])
-      .map((b) => {
-        const a = pos(b.from, L.min, L.max, log);
-        const w = pos(b.to, L.min, L.max, log) - a;
-        return `<span style="left:${(a + w / 2).toFixed(2)}%">${esc(b.label)}</span>`;
-      })
-      .join("");
-    body = `<div class="map-ramp" style="background:linear-gradient(to right, ${grad})" aria-hidden="true"></div>
-      <div class="map-ticks" aria-hidden="true">${ticks}</div>
-      ${bands ? `<div class="map-bands" aria-hidden="true">${bands}</div>` : ""}
-      <p class="visually-hidden">Scale from ${tick(L.min)} to ${tick(L.max)} ${esc(L.units)}${log ? ", logarithmic" : ""}.</p>`;
+    body = rampHtml(L);
   }
   const units = L.kind !== "categorical" && L.kind !== "matrix" && L.units ? ` <span class="muted">(${inches ? "in" : esc(L.units)})</span>` : "";
   const swap = choices.length > 1

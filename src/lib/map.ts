@@ -21,6 +21,8 @@ const MapSettings = z.object({
     .array(z.object({ hours: z.number().positive(), step_minutes: z.number().positive() }))
     .min(1),
   stale_after_minutes: z.number().positive().default(12),
+  // S12: the storm layer. "preview" shows it only with ?storms in the map's address.
+  storms: z.enum(["off", "preview", "on"]).default("off"),
 });
 export type MapSettingsT = z.infer<typeof MapSettings>;
 

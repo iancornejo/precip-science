@@ -35,3 +35,8 @@ windows:
 
 # A banner warns when the newest frame is older than this.
 stale_after_minutes: 12
+
+# S12: the storm layer (TITAN's storms over the composite reflectivity).
+# off: not on the map. preview: only at /map/?storms (to try it before it goes public).
+# on: in the layer menu for everyone (milestone M3).
+storms: preview
