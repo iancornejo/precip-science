@@ -210,6 +210,7 @@ kbd {
   .map-layers {
     flex-direction: row; gap: 4px; max-width: 100%; overflow-x: auto; padding: 4px;
     scrollbar-width: none;
+    position: relative;     /* the hidden group headings (absolute) scroll and clip with the chips, not widen the page */
   }
   .map-layers fieldset { display: flex; flex: none; gap: 4px; min-width: max-content; }
   .map-layers legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
@@ -354,7 +355,7 @@ a.map-btn { text-decoration: none; }
 .map-radar-pop-head { font-size: 0.875rem; }
 .map-radar-pop .maplibregl-popup-tip { border-top-color: var(--color-rule-strong); border-bottom-color: var(--color-rule-strong); }
 .map-radar-pop .maplibregl-popup-close-button { font-size: 1.1rem; width: 28px; height: 28px; color: var(--color-text-muted); }
-/* ---------- S12: the storm layer's time legend and a tapped storm's card ---------- */
+/* ---------- S12: the storm layer's time legend, its options and the selected storm's panel ---------- */
 .map-storm-keys { margin-top: 2px; }
 .map-storm-keys li { gap: 6px; }
 .map-storm-keys svg { flex: none; }
@@ -362,31 +363,51 @@ a.map-btn { text-decoration: none; }
   display: inline-block; width: 18px; height: 10px; border: 1px solid rgb(46 36 29 / 0.45);
   border-radius: 45%; box-shadow: 0 0 0 1px rgb(243 236 222 / 0.45);
 }
-.map-legend-sub { margin: 8px 0 3px; font-size: 0.75rem; }
-.map-legend-zh .map-ramp { height: 8px; }
-.map-legend-zh .map-ticks { font-size: 0.6875rem; }
-.map-storm-pop .maplibregl-popup-content {
-  padding: 8px 12px 10px; border: 1px solid var(--color-rule-strong); border-radius: 0;
-  background: var(--paper-light); box-shadow: 0 1px 4px rgb(46 36 29 / 0.18);
-  font: inherit; font-size: 0.8125rem; line-height: 1.35; color: var(--color-text);
+/* trails and the reflectivity under the storms (Ian, Dec 6): listed under ST while it's on */
+.map-storm-opts-btn { display: none; }
+.map-storm-opts {
+  display: none; grid-template-columns: auto auto; justify-content: start; align-items: center; gap: 4px 8px; margin: 2px 0 4px;
 }
-.map-storm-pop .maplibregl-popup-content p { margin: 0; }
-.map-storm-pop .maplibregl-popup-content p + p { margin-top: 2px; }
-.map-storm-name { font-size: 0.875rem; font-weight: var(--weight-semibold); padding-right: 22px; }
+.mapapp[data-storms="true"] .map-storm-opts { display: grid; }
+.map-storm-opt { display: contents; }
+.map-storm-opt-h { font-size: 0.75rem; color: var(--color-text-muted); }
+.map-storm-opts .map-seg span { height: 26px; padding: 0 8px; font-size: 0.75rem; }
+/* the selected storm's numbers, in the corner (Ian, Dec 6), where a pinned point's panel goes */
+.map-storm-name { font-size: 0.9375rem; font-weight: var(--weight-semibold); }
 .map-storm-id { font-variant-numeric: tabular-nums; }
 .map-storm-values {
-  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 10px; margin: 8px 0 0;
+  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 12px; margin: 0; font-size: 0.8125rem;
 }
 .map-storm-values dt { color: var(--color-text-muted); }
 .map-storm-values dd { margin: 0; font-weight: var(--weight-medium); }
-.map-storm-values + p { margin-top: 8px !important; }
-.map-storm-pop .maplibregl-popup-tip { border-top-color: var(--color-rule-strong); border-bottom-color: var(--color-rule-strong); }
-.map-storm-pop .maplibregl-popup-close-button { font-size: 1.1rem; width: 28px; height: 28px; color: var(--color-text-muted); }
+.map-storm-panel .map-storm-values + p, .map-storm-hours { margin-top: 8px; font-size: 0.75rem; }
+.map-storm-loading { white-space: nowrap; }
+.map-legend-foot.map-storm-tip { margin-top: 2px; }
 @media (max-width: 720px) {
-  .map-legend[data-kind="storms"] .map-storm-keys, .map-legend[data-kind="storms"] .map-legend-zh { flex: 1 0 100%; }
-  .map-legend[data-kind="storms"] .map-legend-sub { margin: 4px 0 0; flex: 1 0 100%; }
-  .map-storm-pop .maplibregl-popup-content { font-size: 0.75rem; }
+  .map-legend[data-kind="storms"] .map-storm-keys { flex: 1 0 100%; }
+  .map-storm-tip { display: none; }                         /* phones: the legend stays short */
+  /* phones: an arrow beside the ST chip opens the options, like the Map chip's menu */
+  .mapapp[data-storms="true"] .map-storm-opts { display: none; }
+  .mapapp[data-storms="true"] .map-storm-opts-btn {
+    display: inline-flex; align-items: center; justify-content: center; min-width: 30px; min-height: 34px;
+    margin-left: -5px; padding: 0 3px; border: 1px solid var(--umber); border-left-color: rgb(247 242 232 / 0.4);
+    background: var(--umber); color: var(--paper); cursor: pointer;
+  }
+  .map-storm-opts-btn svg { width: 16px; height: 16px; transition: transform 160ms ease; }
+  .map-storm-opts-btn[aria-expanded="true"] svg { transform: rotate(180deg); }
+  .map-storm-opts-btn:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 1px; }
+  .mapapp .map-storms-group[data-open="true"] .map-storm-opts {
+    display: grid; gap: 8px 10px; position: fixed; z-index: 6; margin: 0; padding: 8px 10px;
+    background: rgb(247 242 232 / 0.97); border: 1px solid var(--color-rule-strong); box-shadow: 0 2px 8px rgb(46 36 29 / 0.2);
+  }
+  .map-storm-opt-h { font-size: 0.8125rem; }
+  .map-storm-opts .map-seg span { height: 36px; padding: 0 12px; font-size: 0.8125rem; }
+  .mapapp:has(.map-storms-group[data-open="true"]) .map-top { z-index: 4; }   /* above the storm panel */
+  .map-storm-panel { max-height: 38%; }
+  .map-storm-name { font-size: 0.875rem; }
+  .map-storm-values { font-size: 0.75rem; gap: 2px 10px; }
 }
+@media (prefers-reduced-motion: reduce) { .map-storm-opts-btn svg { transition: none; } }
 @media (max-width: 720px) {
   .map-radar-key { margin: 0; flex: 1 0 100%; }
 }

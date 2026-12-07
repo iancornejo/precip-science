@@ -116,7 +116,7 @@ function rampHtml(L: Extract<Palette["legend"], { kind: "continuous" }>): string
  * forecast (dashed) or, scrolled back in time, what it went on to do (solid). Under the storms, the
  * composite reflectivity's color bar, smaller.
  */
-export function stormLegendHtml(title: string, short: string, page: string, zh: Palette): string {
+export function stormLegendHtml(title: string, short: string, page: string): string {
   const span = PAST_MIN + AHEAD_MIN;
   const at = (m: number) => (((Math.max(-PAST_MIN, Math.min(AHEAD_MIN, m)) + PAST_MIN) / span) * 100).toFixed(2);
   const grad = TIME_STOPS.map(([m, c]) => `${c} ${at(m)}%`).join(", ");
@@ -124,7 +124,7 @@ export function stormLegendHtml(title: string, short: string, page: string, zh: 
   const ticks = [-PAST_MIN, -60, 0, AHEAD_MIN].map((m) => `<span style="left:${at(m)}%">${hours(m)}</span>`).join("");
   const line = (dash: boolean, color: string, faint = false) =>
     `<svg width="26" height="10" viewBox="0 0 26 10" aria-hidden="true"><path d="M1 5h24" stroke="#F3ECDE" stroke-width="4.4" stroke-linecap="round"/><path d="M1 5h24" stroke="${color}" stroke-width="2.2"${dash ? ' stroke-dasharray="3.5 3"' : ' stroke-linecap="round"'}${faint ? ' opacity="0.4"' : ""}/></svg>`;
-  const zhBody = zh.legend.kind === "continuous" ? rampHtml(zh.legend) : "";
+  // no reflectivity bar (Ian, Dec 6): the reflectivity under the storms is faded by default, for context
   return `<div class="map-legend-head"><p class="map-legend-title"><span class="map-short">${short}</span>${esc(title)}${infoLink(page, title)}</p></div>
     <div class="map-ramp map-time-ramp" style="background:linear-gradient(to right, ${grad})" aria-hidden="true"></div>
     <div class="map-ticks" aria-hidden="true">${ticks}</div>
@@ -133,9 +133,9 @@ export function stormLegendHtml(title: string, short: string, page: string, zh: 
       <li>${line(true, TIME_STOPS[4][1])}Forecast</li>
       <li><span class="map-storm-young" aria-hidden="true"></span>New, under ${YOUNG_MIN} min</li>
     </ul>
-    <p class="visually-hidden">Storm outlines over the composite reflectivity. Behind each storm, its whole track, bluer and fainter with age; ahead of it, greener with lead, its forecast to ${AHEAD_MIN} min (dashed) or, earlier in the loop, what it did next (solid). Storms first seen under ${YOUNG_MIN} min ago are faint and have no forecast.</p>
-    ${zhBody ? `<p class="map-legend-sub">Under them: reflectivity <span class="muted">(${esc(zh.legend.kind === "continuous" ? zh.legend.units : "")})</span></p><div class="map-legend-zh">${zhBody}</div>` : ""}
-    <p class="map-legend-foot"><span class="swatch swatch-nocov"></span>No radar coverage</p>`;
+    <p class="visually-hidden">Storm outlines over the composite reflectivity. Behind each storm, its track (the last hour, its whole track, or none, as the Trails menu says), bluer and fainter with age; ahead of it, greener with lead, its forecast to ${AHEAD_MIN} min (dashed). Storms first seen under ${YOUNG_MIN} min ago are faint and have no forecast. Tap or click a storm for its family alone, its outline every hour and its numbers.</p>
+    <p class="map-legend-foot"><span class="swatch swatch-nocov"></span>No radar coverage</p>
+    <p class="map-legend-foot map-storm-tip">Tap or click a storm for its family and history.</p>`;
 }
 
 /** `short`: the layer's shorthand (HTML, layers.ts), shown before the title. `view`: S20's Rain/Snow/All switch. */

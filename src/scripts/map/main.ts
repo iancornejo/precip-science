@@ -26,6 +26,7 @@ import { RadarSites } from "./radars";
 import { histogram, type ViewBox } from "./sample";
 import { drawOverlays, gifWriter, loadFonts, outputSize, videoWriter, type LoopWriter, type PointInfo, type Scene } from "./save";
 import { StormLayer, type StormMode } from "./storms";
+import { ECHO_ALPHA, ECHO_DEFAULT, ECHO_MODES, TRAILS_DEFAULT, TRAIL_MODES, type EchoMode, type TrailMode } from "./stormstyle";
 import { summarize } from "./summary";
 import { ago, agoHtml, fileStamp, fixedDigits, localClock, stamp, utcClock, utcDay, utcStamp, windowStamp } from "./timefmt";
 
@@ -74,6 +75,8 @@ const state = {
   pal: {} as Partial<Record<LayerId, string>>,   // color choice per layer (the legend's switch)
   terrain: false,
   labels: true,               // the basemap's place, water and road names
+  stormTrails: TRAILS_DEFAULT as TrailMode,   // S12: the storm layer's trails and the reflectivity under them (Ian, Dec 6)
+  stormEcho: ECHO_DEFAULT as EchoMode,
 };
 
 // Remembered in this browser only; storage can be missing or refuse, which is fine.
@@ -83,6 +86,13 @@ try { state.labels = localStorage.getItem(LABELS_KEY) !== "off"; } catch { /* no
 const urlPalette = params.get("palette");               // ?palette=artglass: Art glass ECCO colors
 if (urlPalette) for (const l of ["echo_type", "convectivity"] as LayerId[]) state.pal[l] = urlPalette;
 try { if (localStorage.getItem("precip-map-units") === "in") state.precip = "in"; } catch { /* none */ }
+const STORM_TRAILS_KEY = "precip-map-storm-trails", STORM_ECHO_KEY = "precip-map-storm-echo";
+try {
+  const t = localStorage.getItem(STORM_TRAILS_KEY) as TrailMode | null;
+  if (t && TRAIL_MODES.includes(t)) state.stormTrails = t;
+  const e = localStorage.getItem(STORM_ECHO_KEY) as EchoMode | null;
+  if (e && ECHO_MODES.includes(e)) state.stormEcho = e;
+} catch { /* none */ }
 setPrecipUnits(state.precip);
 function savePalettes() {
   try { localStorage.setItem("precip-map-colors", JSON.stringify(state.pal)); } catch { /* none */ }
@@ -239,7 +249,9 @@ async function createMap() {
   map.addControl(watermark, "bottom-right");
   renderCredits();
   const bottom = document.querySelector(".map-bottom") as HTMLElement;
-  new ResizeObserver(() => updateBottomInsets()).observe(bottom);
+  const insets = new ResizeObserver(() => updateBottomInsets());
+  insets.observe(bottom);
+  insets.observe(document.querySelector("#map-legend") as HTMLElement);   // it can grow while the time bar sets the row's height
   map.on("resize", () => updateBottomInsets());
   (window as unknown as Record<string, unknown>).__map = { map, stats };    // for debugging and tests
 }
@@ -481,9 +493,23 @@ function display(f: Frame, layer: LayerId, fadeMs = 0): Promise<boolean> {
 
 const washOf = (id: string) => (id === "radar-a" ? "wash-a" : "wash-b");
 
+/**
+ * The echo layers' opacity. Under the storms the reflectivity is faded by default, or full, or off
+ * (Ian, Dec 6: to see the tracks and the storms' history better); the wash (no coverage) stays.
+ */
+const echoTarget = () => OPACITY * (isStorms(state.layer) ? ECHO_ALPHA[state.stormEcho] : 1);
+function applyEcho() {
+  if (!state.grid) return;
+  map.setPaintProperty(front, "raster-opacity", echoTarget());
+  map.setPaintProperty(front === "radar-a" ? "radar-b" : "radar-a", "raster-opacity", 0);
+}
+
 async function swap(echo: string, wash: string, fadeMs: number, gen: number): Promise<boolean> {
   if (gen !== showGen) return false;
-  if (shown[front] === echo && shown[washOf(front)] === wash) return true;
+  if (shown[front] === echo && shown[washOf(front)] === wash) {
+    map.setPaintProperty(front, "raster-opacity", echoTarget());   // the same frame, maybe now under the storms or not
+    return true;
+  }
   const back = front === "radar-a" ? "radar-b" : "radar-a";
   for (const [id, tpl] of [[back, echo], [washOf(back), wash]] as const) {
     if (shown[id] !== tpl) {
@@ -509,20 +535,21 @@ async function swap(echo: string, wash: string, fadeMs: number, gen: number): Pr
  * then snap back.)
  */
 function crossfade(back: string, frontId: string, ms: number): Promise<void> {
-  const set = (b: number) => {
-    map.setPaintProperty(back, "raster-opacity", b);
-    map.setPaintProperty(frontId, "raster-opacity", b >= OPACITY ? 0 : (OPACITY - b) / (1 - b));
+  const set = (b: number) => {              // b: the incoming frame's share of the target (echoTarget, below OPACITY when faded)
+    const top = echoTarget();
+    map.setPaintProperty(back, "raster-opacity", b * top);
+    map.setPaintProperty(frontId, "raster-opacity", b >= 1 ? 0 : (top - b * top) / (1 - b * top));
   };
-  if (ms <= 0) { set(OPACITY); return Promise.resolve(); }
+  if (ms <= 0) { set(1); return Promise.resolve(); }
   return new Promise((resolve) => {
     let done = false;
     const t0 = performance.now();
-    const finish = () => { if (done) return; done = true; set(OPACITY); resolve(); };
+    const finish = () => { if (done) return; done = true; set(1); resolve(); };
     const step = (now: number) => {
       if (done) return;
       const k = Math.min(1, (now - t0) / ms);
       if (k >= 1) return finish();
-      set(OPACITY * k);
+      set(k);
       requestAnimationFrame(step);
     };
     set(0);
@@ -555,7 +582,7 @@ function addRadar(first: Frame, grid: ViewBox) {
     map.addLayer({
       id, type: "raster", source: id,
       paint: {
-        "raster-opacity": id.endsWith("-a") ? OPACITY : 0,
+        "raster-opacity": id === "radar-a" ? echoTarget() : id === "wash-a" ? OPACITY : 0,
         "raster-opacity-transition": { duration: 0, delay: 0 },
         "raster-resampling": "nearest",
         "raster-fade-duration": 0,
@@ -694,7 +721,7 @@ async function present(f: Frame, fadeMs: number, mode: StormMode): Promise<boole
   const drawn = storms!.show(f, mode);
   if (r) await ensureRadar(r);
   await drawn;
-  return r ? display(r, "composite", fadeMs) : true;
+  return r && state.stormEcho !== "off" ? display(r, "composite", fadeMs) : true;   // off: no reflectivity to load
 }
 
 // ---------------------------------------------------------------- summary, legend, panel
@@ -728,9 +755,9 @@ function scheduleSummary() {
 }
 
 function renderLegend() {
-  if (isStorms(state.layer)) {                             // S12: a time legend, with the reflectivity under it
+  if (isStorms(state.layer)) {                             // S12: a time legend (no reflectivity bar: Ian, Dec 6)
     ui.legend.dataset.kind = "storms";
-    ui.legend.innerHTML = stormLegendHtml(LAYERS.storms.title, LAYERS.storms.short, LAYERS.storms.page, pal("composite"))
+    ui.legend.innerHTML = stormLegendHtml(LAYERS.storms.title, LAYERS.storms.short, LAYERS.storms.page)
       + (radars?.legendHtml() ?? "");
     return;
   }
@@ -865,7 +892,8 @@ async function prefetch(frames: Frame[]) {
   if (!state.grid) return;
   if (isStorms(state.layer)) {                             // the storm files, and the composites under them
     storms!.prefetch(frames);
-    frames = frames.map((f) => store.nearest("composite", f.t, 4)).filter((f): f is Frame => !!f);
+    frames = state.stormEcho === "off" ? []                // no reflectivity on screen, none to load
+      : frames.map((f) => store.nearest("composite", f.t, 4)).filter((f): f is Frame => !!f);
   }
   const z = zoomForTiles();
   const b = map.getBounds();
@@ -959,6 +987,9 @@ async function setLayer(layer: LayerId) {
   const fromWindows = windowMode(), toWindows = windowMode(layer);
   if (toWindows || (fromWindows && t !== undefined)) await ensureCatalog();
   state.layer = layer;
+  app.dataset.storms = String(isStorms(layer));
+  if (isStorms(layer)) applyEcho();           // the storm layer fades the reflectivity under it at once
+  else setStormOptsOpen(false);               // (leaving it, the next frame shown sets it back: swap)
   if (fromWindows && !toWindows && t !== undefined) {
     state.follow = false;                     // a window's end becomes the time on screen (Ian, Dec 2)
     rebuildLoop(t, "end");
@@ -1353,6 +1384,64 @@ async function refreshIndex() {
   }
 }
 
+// ---------------------------------------------------------------- the storm layer's options (S12)
+let setStormOptsOpen: (open: boolean) => void = () => {};
+
+/**
+ * Trails (off, each storm's last hour, or whole tracks) and the reflectivity under the storms (off,
+ * faded or full), from the ST entry (Ian, Dec 6: a drop-down). Wider screens list them under ST while
+ * it's on; phones open them from the arrow beside the ST chip, like the Map chip's menu. Remembered in
+ * this browser.
+ */
+function stormOptions() {
+  const group = $<HTMLElement>(".map-storms-group");
+  const btn = $<HTMLButtonElement>("#map-storm-opts-btn");
+  const box = $<HTMLElement>("#map-storm-opts");
+  const radios = (name: string) => box.querySelectorAll<HTMLInputElement>(`input[name=${name}]`);
+  for (const r of radios("st-trails")) r.checked = r.value === state.stormTrails;
+  for (const r of radios("st-echo")) r.checked = r.value === state.stormEcho;
+  box.addEventListener("change", (e) => {
+    e.stopPropagation();                      // not a change of layer
+    const r = e.target as HTMLInputElement;
+    if (r.name === "st-trails") {
+      state.stormTrails = r.value as TrailMode;
+      try { localStorage.setItem(STORM_TRAILS_KEY, state.stormTrails); } catch { /* private mode */ }
+      storms?.setTrails(state.stormTrails);
+    } else if (r.name === "st-echo") {
+      const was = state.stormEcho;
+      state.stormEcho = r.value as EchoMode;
+      try { localStorage.setItem(STORM_ECHO_KEY, state.stormEcho); } catch { /* private mode */ }
+      if (!isStorms(state.layer)) return;
+      const f = current();
+      if (was === "off" && f) present(f, 0, stormMode()).then(() => applyEcho());   // not loaded while off
+      else applyEcho();
+    }
+  });
+  const setOpen = (open: boolean) => {
+    group.dataset.open = String(open);
+    btn.setAttribute("aria-expanded", String(open));
+    if (!open) return;
+    const r = btn.getBoundingClientRect();
+    box.style.top = `${Math.round(r.bottom + 6)}px`;
+    box.style.left = "0px";                   // measured with the whole width to fit in, then placed under the arrow
+    const vw = document.documentElement.clientWidth;   // not innerWidth: that grows with the chip bar's overflow
+    box.style.left = `${Math.round(Math.max(8, Math.min(r.right - box.offsetWidth, vw - 8 - box.offsetWidth)))}px`;
+  };
+  btn.addEventListener("click", () => setOpen(group.dataset.open !== "true"));
+  document.addEventListener("pointerdown", (e) => {
+    if (group.dataset.open === "true" && !group.contains(e.target as Node)) setOpen(false);
+  });
+  ui.layers.addEventListener("scroll", () => setOpen(false), { passive: true });
+  window.addEventListener("resize", () => setOpen(false));
+  group.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || group.dataset.open !== "true") return;
+    setOpen(false);
+    btn.focus();
+    e.stopPropagation();                      // Escape closes the menu, and leaves the selected storm
+  });
+  setStormOptsOpen = setOpen;
+}
+
 // ---------------------------------------------------------------- start
 async function start() {
   readHash();
@@ -1363,11 +1452,22 @@ async function start() {
     const v = store.versions.storms, b = store.base;
     return v && b ? new URL(`live/titan2d/${v}/${name}`, b).href : null;
   };
-  storms = new StormLayer(map, { trails: stormFile("trails.json"), tracks: stormFile("tracks.json") }, (text) => {
-    ui.loading.hidden = !text;
-    if (text) ui.loading.textContent = text;
+  storms = new StormLayer(map, {
+    urls: { trails: stormFile("trails.json"), tracks: stormFile("tracks.json") },
+    frameAt: (t) => store.nearest("storms", t, 4),
+    ensureHistory: async () => { await ensureCatalog(); },
+    panel: $<HTMLElement>("#map-storm-panel"),
+    onLoading: (text) => {
+      ui.loading.hidden = !text;
+      if (text) ui.loading.textContent = text;
+    },
   });
-  if (stormsOn) document.querySelector<HTMLElement>(".map-storms-group")?.removeAttribute("hidden");
+  storms.trails = state.stormTrails;
+  app.dataset.storms = String(isStorms(state.layer));
+  if (stormsOn) {
+    document.querySelector<HTMLElement>(".map-storms-group")?.removeAttribute("hidden");
+    stormOptions();
+  }
   Object.assign((window as unknown as Record<string, object>).__map, { storms });   // for debugging and tests
   renderLegend();
   const ok = await indexReady;
@@ -1409,7 +1509,7 @@ async function start() {
   ui.speed.addEventListener("change", () => { state.speed = Number(ui.speed.value); });
   // The cards' tabs (Ian, Nov 30): tucked cards slide to the edge; the corner controls follow.
   drawers = new Drawers(app, (id) => {
-    if (id === "layers") setExtrasOpen(false);
+    if (id === "layers") { setExtrasOpen(false); setStormOptsOpen(false); }
     if (id === "time" && !saving) {
       if (!ui.gotoForm.hidden) { ui.gotoForm.hidden = true; ui.gotoOpen.setAttribute("aria-expanded", "false"); }
       if (!ui.saveForm.hidden) { ui.saveForm.hidden = true; ui.saveOpen.setAttribute("aria-expanded", "false"); clearSaveResult(); }
@@ -1522,9 +1622,8 @@ async function start() {
   });
   map.on("click", (e) => {
     if (radars?.hit(e.point)) return;          // a radar site: its details, not a pinned point
-    if (isStorms(state.layer)) {               // a storm: its family is selected, with its numbers (D42)
-      const st = storms!.hit(e.point);
-      storms!.select(st ? st.family : null, st ?? undefined);
+    if (isStorms(state.layer)) {               // a storm: its family alone, with its numbers in the corner (D42; Ian, Dec 6)
+      storms!.select(storms!.hit(e.point));
       return;
     }
     pin(e.lngLat.lng, e.lngLat.lat);

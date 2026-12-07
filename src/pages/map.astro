@@ -59,6 +59,31 @@ const icon = {
             {g.layers.map((id) => (
               <label class="map-choice" title={LAYERS[id].label}><input type="radio" name="layer" value={id} /><span class="map-short" set:html={LAYERS[id].short} /><span class="map-name">{LAYERS[id].label}</span></label>
             ))}
+            {g.name === "Storms" && (
+              <Fragment>
+                <!-- S12: trails and the reflectivity under the storms (Ian, Dec 6). Wider screens list them
+                     under ST while it's on; phones open them from the arrow beside the ST chip (main.ts) -->
+                <button id="map-storm-opts-btn" type="button" class="map-storm-opts-btn" aria-expanded="false" aria-controls="map-storm-opts" aria-label="Storm options: trails and reflectivity" title="Trails and reflectivity" set:html={icon.bar} />
+                <div id="map-storm-opts" class="map-storm-opts">
+                  <div class="map-storm-opt">
+                    <span id="map-st-trails-h" class="map-storm-opt-h">Trails</span>
+                    <div class="map-seg" role="radiogroup" aria-labelledby="map-st-trails-h">
+                      <label><input type="radio" name="st-trails" value="off" /><span>Off</span></label>
+                      <label><input type="radio" name="st-trails" value="hour" checked /><span>Last hr</span></label>
+                      <label><input type="radio" name="st-trails" value="whole" /><span>Whole</span></label>
+                    </div>
+                  </div>
+                  <div class="map-storm-opt">
+                    <span id="map-st-echo-h" class="map-storm-opt-h">Reflectivity</span>
+                    <div class="map-seg" role="radiogroup" aria-labelledby="map-st-echo-h">
+                      <label><input type="radio" name="st-echo" value="off" /><span>Off</span></label>
+                      <label><input type="radio" name="st-echo" value="faded" checked /><span>Faded</span></label>
+                      <label><input type="radio" name="st-echo" value="full" /><span>Full</span></label>
+                    </div>
+                  </div>
+                </div>
+              </Fragment>
+            )}
           </fieldset>
         ))}
         <fieldset class="map-extras">
@@ -84,6 +109,8 @@ const icon = {
     </div>
 
     <aside id="map-panel" class="map-card map-panel" aria-labelledby="map-panel-h" hidden></aside>
+    <!-- S12: a tapped storm's numbers, in the corner rather than over the storm (Ian, Dec 6) -->
+    <aside id="map-storm-panel" class="map-card map-panel map-storm-panel" aria-labelledby="map-storm-h" hidden></aside>
 
     <div class="map-bottom">
       <div class="map-drawer map-drawer-legend" data-drawer="legend" data-side="left">

@@ -28,3 +28,15 @@ export const OPACITY_STOPS: [number, number][] = [[0, 1], [60, 0.82], [180, 0.5]
 export const OUTLINE = "#2E241D";       // umber, the site's ink
 export const CASING = "#F3ECDE";        // paper, under every line so it reads over the echo
 export const SELECTED = "#A3352A";      // Cherokee red: the storm you tapped
+
+/** The ST layer's trails menu (Ian, Dec 6): none, each storm's last hour (the default), or the whole track. */
+export type TrailMode = "off" | "hour" | "whole";
+export const TRAIL_MODES: TrailMode[] = ["off", "hour", "whole"];
+export const TRAILS_DEFAULT: TrailMode = "hour";
+/** The reflectivity under the storms (Ian, Dec 6): faded by default, so tracks and outlines stand out. */
+export type EchoMode = "off" | "faded" | "full";
+export const ECHO_MODES: EchoMode[] = ["off", "faded", "full"];
+export const ECHO_DEFAULT: EchoMode = "faded";
+export const ECHO_ALPHA: Record<EchoMode, number> = { off: 0, faded: 0.45, full: 1 };
+/** A tapped storm's outline every hour, back through its family's life (storm files are kept 48 hr). */
+export const HOURS_BACK_MAX = 48;
