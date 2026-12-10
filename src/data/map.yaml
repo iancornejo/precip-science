@@ -38,5 +38,6 @@ stale_after_minutes: 12
 
 # S12: the storm layer (TITAN's storms over the composite reflectivity).
 # off: not on the map. preview: only at /map/?storms (to try it before it goes public).
-# on: in the layer menu for everyone (milestone M3).
-storms: preview
+# on: in the layer menu for everyone (milestone M3). On since Dec 10, 2026 (v0.1); the
+# preview stays the way to try the next round live first (Ian, Dec 9).
+storms: on

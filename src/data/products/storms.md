@@ -2,18 +2,22 @@
 # Product page: /products/storms/ (see ecconus.md for how these files work)
 title: Storm objects
 order: 3
-stage: planned
+stage: live
+map: /map/#layer=storms
 icon: storms
 summary: >-
-  Individual storms found and tracked with TITAN, each with its path and history, using ECCO
-  convectivity to keep stratiform rain from counting as a storm.
+  Individual storms found and tracked with TITAN every 2 minutes, each with its path, its family of
+  mergers and splits, and the history of its numbers, using ECCO convectivity to keep stratiform rain
+  from counting as a storm.
 facts:
   - label: Input
-    value: MRMS composite reflectivity and EcConus convectivity
+    value: MRMS composite reflectivity, EcConus convectivity, MRMS 18 dBZ echo tops and rain rate
   - label: Method
-    value: TITAN, from LROSE
+    value: TITAN, from LROSE, with ECCO convectivity of at least 0.5 as a second threshold
   - label: Output
-    value: Storm outlines and tracks at every update, and a history for each storm
+    value: Storm outlines and tracks every 2 minutes, with 30 and 60 min extrapolations, and every track of the last 48 hours with its numbers
+  - label: Version
+    value: v0.1, live since December 10, 2026
 credits: [mrms, titan, lrose, ecco, eccopy]
 ---
 
@@ -23,10 +27,17 @@ TITAN (Thunderstorm Identification, Tracking, Analysis and Nowcasting) finds sto
 
 ## How it works
 
-Storm objects start on the 2D MRMS composite. To count as a storm, an area has to pass two tests: strong enough reflectivity and high enough ECCO convectivity. The second test matters, because on reflectivity alone the bright band in stratiform rain can turn into spurious storms. Both thresholds get tuned on archived case days before anything goes live.
+- Every 2 minutes TITAN looks for storms in the MRMS composite, with its own default settings plus one more test: ECCO convectivity of at least 0.5, so the bright band in stratiform rain doesn't turn into spurious storms. The threshold was checked on archived case days, a derecho among them, before it went live.
+- Each storm is matched to the one before it, so it keeps its track ID as it moves. When storms merge or split, all the pieces belong to one family, named for its oldest track. Track IDs carry across TITAN's restart at 00 UTC each day.
+- Each storm's numbers come from the fields inside its outline: its area and core area, strongest reflectivity, highest 18 dBZ echo top (from MRMS), mean and maximum convectivity, mean and maximum rain rate (from MRMS), and its shares of convective, mixed and stratiform echo.
+- TITAN also extrapolates each storm's motion and size 30 and 60 minutes ahead. These are experimental extrapolations, not forecasts.
 
-TITAN also extrapolates each storm’s motion, which can give outlines 30 or 60 minutes ahead. If those are shown, they'll be labeled as experimental extrapolations, not forecasts.
+## On the map
+
+Choose **ST**. Each storm's outline sits over the reflectivity, which is faded so the tracks stand out (full or off under ST). Behind each storm is its last hour of track, bluer with age, and ahead of it its extrapolation as a dashed line, greener with lead. Under ST you can show each storm's whole track instead, or none. Storms first seen under 10 minutes ago are faint and have no extrapolation yet.
+
+Tap or click a storm to see its family alone: its main line bold and side branches thin, a diamond at each merger or split, a mark at each whole hour in UTC, and its 30 and 60 minute outlines. Its numbers go in the corner, and each opens a chart of that number over the storm's life. The time bar then plays the storm's life at every 2-minute scan.
 
 ## Where it stands
 
-Planned, after EcConus. The goal is a map where you can click a storm and see its path, its history and how much of it is convective. TITAN moves to the 3D mosaic later, alongside EcConus 3D.
+Live since December 10, 2026, as v0.1, on the 2D composite. TITAN moves to the 3D mosaic later, alongside EcConus 3D. A storm-relative intensity–duration view and, once MRMS has Z<sub>DR</sub>, a Z–Z<sub>DR</sub> view of each storm may follow.
