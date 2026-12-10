@@ -27,6 +27,20 @@ const groups: { name: string; page: string; layers: LayerId[] }[] = [
   // S12: hidden unless map.yaml's storms is "on", or "preview" with ?storms in the address (main.ts)
   { name: "Storms", page: "/products/storms/", layers: ["storms"] },
 ];
+// Each layer's own choices, listed under it in the layer card while it's on (phones: the arrow beside
+// its chip). Ian, Dec 9: the color bar card holds only color maps; every other choice lives here.
+const OPTS: Record<string, { h: string; name: string; values: [string, string][]; checked: string }[]> = {
+  storms: [
+    { h: "Trails", name: "st-trails", values: [["off", "Off"], ["hour", "Last hr"], ["whole", "Whole"]], checked: "hour" },
+    { h: "Reflectivity", name: "st-echo", values: [["off", "Off"], ["faded", "Faded"], ["full", "Full"]], checked: "faded" },
+  ],
+  idur: [{ h: "View", name: "idur-view", values: [["all", "All"], ["rain", "Rain"], ["snow", "Snow"]], checked: "all" }],
+  qpe48: [
+    { h: "View", name: "qpe48-view", values: [["all", "All"], ["rain", "Rain"], ["snow", "Snow"]], checked: "all" },
+    { h: "Units", name: "qpe48-units", values: [["mm", "mm"], ["in", "in"]], checked: "mm" },
+  ],
+};
+const optsOf = (id: LayerId) => (id === "storms" ? "storms" : id.startsWith("idur_") ? "idur" : id.startsWith("qpe48_") ? "qpe48" : "");
 const INFO = `<svg class="map-info-icon" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="8" cy="8" r="6.6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 7.2v4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="8" cy="4.9" r="0.95" fill="currentColor"/></svg>`;
 const icon = {
   play: `<svg class="i-play" width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M5 3.5v11l9-5.5z" fill="currentColor"/></svg><svg class="i-pause" width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M4.5 3.5h3v11h-3zM10.5 3.5h3v11h-3z" fill="currentColor"/></svg>`,
@@ -57,33 +71,27 @@ const icon = {
           <fieldset class={g.name === "Storms" ? "map-storms-group" : undefined} hidden={g.name === "Storms" && MAP.storms !== "on"}>
             <legend>{g.name}<a class="map-info" href={g.page} title={`About ${g.name}`} aria-label={`About ${g.name}`} set:html={INFO} /></legend>
             {g.layers.map((id) => (
-              <label class="map-choice" title={LAYERS[id].label}><input type="radio" name="layer" value={id} /><span class="map-short" set:html={LAYERS[id].short} /><span class="map-name">{LAYERS[id].label}</span></label>
-            ))}
-            {g.name === "Storms" && (
               <Fragment>
-                <!-- S12: trails and the reflectivity under the storms (Ian, Dec 6). Wider screens list them
-                     under ST while it's on; phones open them from the arrow beside the ST chip (main.ts) -->
-                <button id="map-storm-opts-btn" type="button" class="map-storm-opts-btn" aria-expanded="false" aria-controls="map-storm-opts" aria-label="Storm options: trails and reflectivity" title="Trails and reflectivity" set:html={icon.bar} />
-                <div id="map-storm-opts" class="map-storm-opts">
-                  <div class="map-storm-opt">
-                    <span id="map-st-trails-h" class="map-storm-opt-h">Trails</span>
-                    <div class="map-seg" role="radiogroup" aria-labelledby="map-st-trails-h">
-                      <label><input type="radio" name="st-trails" value="off" /><span>Off</span></label>
-                      <label><input type="radio" name="st-trails" value="hour" checked /><span>Last hr</span></label>
-                      <label><input type="radio" name="st-trails" value="whole" /><span>Whole</span></label>
+                <label class="map-choice" title={LAYERS[id].label}><input type="radio" name="layer" value={id} /><span class="map-short" set:html={LAYERS[id].short} /><span class="map-name">{LAYERS[id].label}</span></label>
+                {OPTS[optsOf(id)] && (
+                  <Fragment>
+                    <button type="button" class="map-opts-btn" data-for={optsOf(id)} aria-expanded="false" aria-controls={`map-opts-${optsOf(id)}`} aria-label={`${LAYERS[id].label}: ${OPTS[optsOf(id)].map((o) => o.h.toLowerCase()).join(" and ")}`} title={OPTS[optsOf(id)].map((o) => o.h).join(" and ")} set:html={icon.bar} />
+                    <div id={`map-opts-${optsOf(id)}`} class="map-opts" data-for={optsOf(id)}>
+                      {OPTS[optsOf(id)].map((o) => (
+                        <div class="map-opt">
+                          <span id={`map-opt-${o.name}-h`} class="map-opt-h">{o.h}</span>
+                          <div class="map-seg" role="radiogroup" aria-labelledby={`map-opt-${o.name}-h`}>
+                            {o.values.map(([v, text]) => (
+                              <label><input type="radio" name={o.name} value={v} checked={v === o.checked} /><span>{text}</span></label>
+                            ))}
+                          </div>
+                        </div>
+                      ))}
                     </div>
-                  </div>
-                  <div class="map-storm-opt">
-                    <span id="map-st-echo-h" class="map-storm-opt-h">Reflectivity</span>
-                    <div class="map-seg" role="radiogroup" aria-labelledby="map-st-echo-h">
-                      <label><input type="radio" name="st-echo" value="off" /><span>Off</span></label>
-                      <label><input type="radio" name="st-echo" value="faded" checked /><span>Faded</span></label>
-                      <label><input type="radio" name="st-echo" value="full" /><span>Full</span></label>
-                    </div>
-                  </div>
-                </div>
+                  </Fragment>
+                )}
               </Fragment>
-            )}
+            ))}
           </fieldset>
         ))}
         <fieldset class="map-extras">
@@ -169,6 +177,8 @@ const icon = {
         <div id="map-bar-more" class="map-bar-more">
         <input id="map-slider" class="map-slider" type="range" min="0" max="0" value="0" step="1" aria-label="Frame time" />
         <div class="map-row map-row-opts">
+          <!-- S12: a tapped storm's life replaces the window while it's on (main.ts); this goes back -->
+          <button id="map-life" type="button" class="map-btn map-btn-text map-life" hidden title="Back to the loop"><span class="map-life-text"></span><span class="map-life-x" aria-hidden="true">×</span><span class="visually-hidden">, back to the loop</span></button>
           <form id="map-windows" class="map-seg" aria-label="Loop length">
             {MAP.windows.map((w, i) => (
               <label><input type="radio" name="loop" value={i} /><span>{w.hours} hr</span></label>

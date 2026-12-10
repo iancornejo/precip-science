@@ -25,7 +25,8 @@ import { latlon, PointPanel, readPoint, type PanelContext } from "./panel";
 import { RadarSites } from "./radars";
 import { histogram, type ViewBox } from "./sample";
 import { drawOverlays, gifWriter, loadFonts, outputSize, videoWriter, type LoopWriter, type PointInfo, type Scene } from "./save";
-import { StormLayer, type StormMode } from "./storms";
+import { duration, StormLayer, type StormMode } from "./storms";
+import { vscroll } from "./vscroll";
 import { ECHO_ALPHA, ECHO_DEFAULT, ECHO_MODES, TRAILS_DEFAULT, TRAIL_MODES, type EchoMode, type TrailMode } from "./stormstyle";
 import { summarize } from "./summary";
 import { ago, agoHtml, fileStamp, fixedDigits, localClock, stamp, utcClock, utcDay, utcStamp, windowStamp } from "./timefmt";
@@ -77,6 +78,9 @@ const state = {
   labels: true,               // the basemap's place, water and road names
   stormTrails: TRAILS_DEFAULT as TrailMode,   // S12: the storm layer's trails and the reflectivity under them (Ian, Dec 6)
   stormEcho: ECHO_DEFAULT as EchoMode,
+  // S12: with a storm tapped, the time bar runs over its family's life at every scan (Ian, Dec 9);
+  // `follow` while the family is still going, so new scans extend it
+  life: null as null | { start: number; end: number; follow: boolean },
 };
 
 // Remembered in this browser only; storage can be missing or refuse, which is fine.
@@ -262,6 +266,8 @@ const ui = {
   prev: $<HTMLButtonElement>("#map-prev"),
   next: $<HTMLButtonElement>("#map-next"),
   latest: $<HTMLButtonElement>("#map-latest"),
+  life: $<HTMLButtonElement>("#map-life"),             // S12: a tapped storm's life on the time bar
+  lifeText: $<HTMLElement>("#map-life .map-life-text"),
   speed: $<HTMLSelectElement>("#map-speed"),
   gotoOpen: $<HTMLButtonElement>("#map-goto-open"),
   barToggle: $<HTMLButtonElement>("#map-bar-toggle"),
@@ -377,12 +383,27 @@ function goToPlace(h: Hit) {
  * below each one: the cards, or a tucked card's tab (Ian, Nov 30). A tucked card's sliver is
  * left out; the controls sit just above it.
  */
+let layersScroll: (() => void) | null = null;
+const phoneLayout = window.matchMedia("(max-width: 720px)");
 function updateBottomInsets() {
   if (!map) return;
   const box = map.getContainer().getBoundingClientRect();
+  // desktop: the layer card is as tall as the room above the legend card, and scrolls past it (Ian, Dec 9)
+  if (phoneLayout.matches) ui.layers.style.maxHeight = "";
+  else {
+    const top = ui.layers.getBoundingClientRect().top;
+    const legend = document.querySelector<HTMLElement>('.map-drawer[data-drawer="legend"]:not([data-tucked="true"]) .map-legend');
+    const below = legend ? legend.getBoundingClientRect().top : box.bottom;
+    ui.layers.style.maxHeight = `${Math.max(160, Math.round(below - top - 12))}px`;
+  }
+  layersScroll?.();
   const rects = [...document.querySelectorAll<HTMLElement>(".map-bottom .map-card, .map-bottom .map-tab")]
     .map((e) => e.getBoundingClientRect())
     .filter((r) => Math.min(r.right, box.right) - Math.max(r.left, box.left) > 12 && r.top < box.bottom - 1);
+  // the corner panels (a pinned point, a tapped storm) stop above the time bar where it runs under them
+  const pl = box.right - 356, pr = box.right - 56;          // .map-panel: right 56px, 300px wide
+  const under = Math.min(box.bottom, ...rects.filter((r) => r.right > pl && r.left < pr).map((r) => r.top));
+  app.style.setProperty("--map-bottom-panel", `${Math.max(0, Math.round(box.bottom - under))}px`);
   for (const corner of ["left", "right"] as const) {
     const c = map.getContainer().querySelector(`.maplibregl-ctrl-bottom-${corner}`)?.getBoundingClientRect();
     if (!c) continue;
@@ -610,6 +631,15 @@ function rebuildLoop(anchor: number | "latest", mode: "center" | "end" = "center
     state.idx = -1;
     return;
   }
+  if (state.life && isStorms(state.layer)) { // a tapped storm's life, every scan of it
+    const { start, end, follow } = state.life;
+    state.loop = store.all("storms").filter((f) => f.t >= start - 1e3 && (follow || f.t <= end + 1e3));
+    if (!state.loop.length) state.loop = [latest];
+    let best = state.loop.length - 1;
+    if (anchor !== "latest") state.loop.forEach((f, i) => { if (Math.abs(f.t - anchor) < Math.abs(state.loop[best].t - anchor)) best = i; });
+    state.idx = best;
+    return;
+  }
   if (windowMode()) {                         // every window online; the one ending at or before the anchor
     state.loop = store.all(state.layer);
     let i = state.loop.length - 1;
@@ -757,7 +787,7 @@ function scheduleSummary() {
 function renderLegend() {
   if (isStorms(state.layer)) {                             // S12: a time legend (no reflectivity bar: Ian, Dec 6)
     ui.legend.dataset.kind = "storms";
-    ui.legend.innerHTML = stormLegendHtml(LAYERS.storms.title, LAYERS.storms.short, LAYERS.storms.page)
+    ui.legend.innerHTML = stormLegendHtml(LAYERS.storms.title, LAYERS.storms.short, LAYERS.storms.page, !!storms?.selected)
       + (radars?.legendHtml() ?? "");
     return;
   }
@@ -834,6 +864,7 @@ async function setPrecip(u: PrecipUnits) {
   state.precip = u;
   setPrecipUnits(u);
   try { localStorage.setItem("precip-map-units", u); } catch { /* none */ }
+  syncOpts();
   renderLegend();
   scheduleSummary();
   if (panel.visible) refreshPanel();
@@ -922,6 +953,7 @@ async function prefetch(frames: Frame[]) {
   if (token === playToken) ui.loading.hidden = true;
 }
 
+const AHEAD_FRAMES = 60;              // a loop longer than this (a storm's life) prefetches this many frames ahead
 async function play() {
   if (windowMode() || state.loop.length < 2) return;
   state.playing = true;
@@ -930,11 +962,14 @@ async function play() {
   ui.play.setAttribute("aria-label", "Pause");
   app.dataset.playing = "true";
   const token = ++playToken;
-  prefetch(state.loop);
+  const ahead = (from: number) => state.loop.length <= AHEAD_FRAMES ? state.loop
+    : Array.from({ length: AHEAD_FRAMES }, (_, k) => state.loop[(from + k) % state.loop.length]);
+  prefetch(ahead(Math.max(0, state.idx)));
   if (state.idx >= state.loop.length - 1) state.idx = -1;
   while (state.playing && token === playToken) {
     const t0 = performance.now();
     const next = (state.idx + 1) % state.loop.length;
+    if (state.loop.length > AHEAD_FRAMES && next % (AHEAD_FRAMES / 2) === 0) prefetch(ahead(next));    // a storm's long life
     const ms = SPEEDS[state.speed];
     // a cross-fade over part of each frame's time; none when jumping back to the start
     const fade = next === 0 || reducedMotion.matches ? 0 : Math.round(Math.min(300, ms * 0.5));
@@ -971,6 +1006,7 @@ function step(d: number) {
 async function goLatest() {
   pause();
   state.follow = true;
+  if (state.life && !state.life.follow) leaveLife();
   rebuildLoop("latest");
   await showIdx(state.idx);
 }
@@ -980,6 +1016,7 @@ async function setLayer(layer: LayerId) {
   if (layer === state.layer) return;
   const t = current()?.t;
   if (isStorms(layer) !== isStorms(state.layer)) {
+    if (state.life) leaveLife();
     storms?.setVisible(isStorms(layer));
     if (isStorms(layer)) unpin();     // in the storm layer a tap picks a storm, not a point (Ian, Dec 3)
   }
@@ -989,7 +1026,9 @@ async function setLayer(layer: LayerId) {
   state.layer = layer;
   app.dataset.storms = String(isStorms(layer));
   if (isStorms(layer)) applyEcho();           // the storm layer fades the reflectivity under it at once
-  else setStormOptsOpen(false);               // (leaving it, the next frame shown sets it back: swap)
+                                              // (leaving it, the next frame shown sets it back: swap)
+  setOptsOpen(null);
+  syncOpts();
   if (fromWindows && !toWindows && t !== undefined) {
     state.follow = false;                     // a window's end becomes the time on screen (Ian, Dec 2)
     rebuildLoop(t, "end");
@@ -1100,6 +1139,7 @@ async function gotoTime(e: Event) {
   if (!Number.isFinite(t)) return;
   pause();
   state.follow = false;
+  if (state.life) leaveLife();
   const two = cfg.windows.findIndex((w) => w.hours <= 2.01);
   if (two >= 0) {
     state.win = two;
@@ -1115,7 +1155,8 @@ async function gotoTime(e: Event) {
 }
 
 async function setWindow(i: number) {
-  if (i === state.win) return;
+  if (i === state.win && !state.life) return;
+  if (state.life) leaveLife();
   const t = current()?.t;
   state.win = i;
   writeHash();
@@ -1384,62 +1425,132 @@ async function refreshIndex() {
   }
 }
 
-// ---------------------------------------------------------------- the storm layer's options (S12)
-let setStormOptsOpen: (open: boolean) => void = () => {};
+// ---------------------------------------------------------------- a tapped storm's life on the time bar (S12)
+/**
+ * Ian (Dec 9): in the 6 and 48 hr windows a loop steps every 6 or 30 min; a tapped storm's whole life
+ * plays at every scan instead (storm files are kept every scan for 48 hr, not thinned). The chip in
+ * the time bar goes back to the window, at the same time; so do Latest (for a storm that has ended),
+ * Pick time, a window button, another layer, and letting go of the storm.
+ */
+async function stormSelected(sel: { fam: string; id: string } | null) {
+  renderLegend();
+  if (!sel) {
+    if (!state.life) return;
+    leaveLife();
+    const t = current()?.t;
+    rebuildLoop(state.follow || t === undefined ? "latest" : t);
+    await showIdx(state.idx);
+    return;
+  }
+  const span = storms?.lifeSpan();
+  const latest = store.latest("storms");
+  if (!span || !latest || !isStorms(state.layer)) return;
+  if (span.start < latest.t - 2 * 3600e3) await ensureCatalog();
+  const wasPlaying = state.playing;
+  if (wasPlaying) pause();
+  const t = current()?.t;
+  state.life = { start: span.start, end: span.end, follow: span.alive };
+  app.dataset.life = "true";
+  ui.life.hidden = false;
+  ui.lifeText.textContent = `Storm's life · ${duration(Math.max(0, Math.min(span.end, latest.t) - span.start) / 60e3)}`;
+  rebuildLoop(state.follow || t === undefined ? "latest" : t);
+  await showIdx(state.idx);
+  if (wasPlaying) play();
+}
+
+/** Back from a storm's life to the window (the caller rebuilds the loop). */
+function leaveLife() {
+  state.life = null;
+  app.dataset.life = "false";
+  ui.life.hidden = true;
+}
+
+// ---------------------------------------------------------------- each layer's options, in the layer card
+let setOptsOpen: (key: string | null) => void = () => {};
+
+/** Which options the layer on screen has (map.astro's OPTS): the storms', or S20's views and units. */
+const optsKey = (layer: LayerId) => (isStorms(layer) ? "storms" : family(layer) ?? "");
+
+/** The options of the layer on screen show; every switch shows the state it's in. */
+function syncOpts() {
+  const k = optsKey(state.layer);
+  for (const el of document.querySelectorAll<HTMLElement>(".map-opts, .map-opts-btn")) el.dataset.active = String(el.dataset.for === k);
+  const set = (name: string, value: string) => {
+    for (const r of document.querySelectorAll<HTMLInputElement>(`input[name="${name}"]`)) r.checked = r.value === value;
+  };
+  set("st-trails", state.stormTrails);
+  set("st-echo", state.stormEcho);
+  set("idur-view", state.view);
+  set("qpe48-view", state.view);
+  set("qpe48-units", state.precip);
+}
 
 /**
- * Trails (off, each storm's last hour, or whole tracks) and the reflectivity under the storms (off,
- * faded or full), from the ST entry (Ian, Dec 6: a drop-down). Wider screens list them under ST while
- * it's on; phones open them from the arrow beside the ST chip, like the Map chip's menu. Remembered in
- * this browser.
+ * Each layer's own choices, under its entry in the layer card (Ian, Dec 6 for the storms' trails and
+ * reflectivity; Dec 9: the color bar card holds only color maps, so S20's All, Rain and Snow and
+ * P48's mm or in moved here too). Wider screens list them under the layer while it's on; phones open
+ * them from the arrow beside its chip, like the Map chip's menu. The storms' choices are remembered
+ * in this browser, like the units.
  */
-function stormOptions() {
-  const group = $<HTMLElement>(".map-storms-group");
-  const btn = $<HTMLButtonElement>("#map-storm-opts-btn");
-  const box = $<HTMLElement>("#map-storm-opts");
-  const radios = (name: string) => box.querySelectorAll<HTMLInputElement>(`input[name=${name}]`);
-  for (const r of radios("st-trails")) r.checked = r.value === state.stormTrails;
-  for (const r of radios("st-echo")) r.checked = r.value === state.stormEcho;
-  box.addEventListener("change", (e) => {
-    e.stopPropagation();                      // not a change of layer
-    const r = e.target as HTMLInputElement;
-    if (r.name === "st-trails") {
-      state.stormTrails = r.value as TrailMode;
-      try { localStorage.setItem(STORM_TRAILS_KEY, state.stormTrails); } catch { /* private mode */ }
-      storms?.setTrails(state.stormTrails);
-    } else if (r.name === "st-echo") {
-      const was = state.stormEcho;
-      state.stormEcho = r.value as EchoMode;
-      try { localStorage.setItem(STORM_ECHO_KEY, state.stormEcho); } catch { /* private mode */ }
-      if (!isStorms(state.layer)) return;
-      const f = current();
-      if (was === "off" && f) present(f, 0, stormMode()).then(() => applyEcho());   // not loaded while off
-      else applyEcho();
+function layerOptions() {
+  for (const box of document.querySelectorAll<HTMLElement>(".map-opts")) {
+    box.addEventListener("change", (e) => {
+      e.stopPropagation();                    // not a change of layer
+      const r = e.target as HTMLInputElement;
+      if (r.name === "st-trails") {
+        state.stormTrails = r.value as TrailMode;
+        try { localStorage.setItem(STORM_TRAILS_KEY, state.stormTrails); } catch { /* private mode */ }
+        storms?.setTrails(state.stormTrails);
+      } else if (r.name === "st-echo") {
+        const was = state.stormEcho;
+        state.stormEcho = r.value as EchoMode;
+        try { localStorage.setItem(STORM_ECHO_KEY, state.stormEcho); } catch { /* private mode */ }
+        if (!isStorms(state.layer)) return;
+        const f = current();
+        if (was === "off" && f) present(f, 0, stormMode()).then(() => applyEcho());   // not loaded while off
+        else applyEcho();
+      } else if (r.name === "idur-view" || r.name === "qpe48-view") {
+        state.view = r.value as View;
+        const f = family(state.layer);
+        syncOpts();
+        if (f) setLayer(`${f}_${state.view}` as LayerId);
+      } else if (r.name === "qpe48-units") setPrecip(r.value as PrecipUnits);
+    });
+  }
+  let open: string | null = null;
+  const btns = [...document.querySelectorAll<HTMLButtonElement>(".map-opts-btn")];
+  setOptsOpen = (key) => {
+    open = key;
+    for (const btn of btns) {
+      const on = btn.dataset.for === key;
+      const box = document.getElementById(`map-opts-${btn.dataset.for}`)!;
+      btn.setAttribute("aria-expanded", String(on));
+      box.dataset.open = String(on);
+      if (!on) continue;
+      const r = btn.getBoundingClientRect();
+      box.style.top = `${Math.round(r.bottom + 6)}px`;
+      box.style.left = "0px";                 // measured with the whole width to fit in, then placed under the arrow
+      const vw = document.documentElement.clientWidth;   // not innerWidth: that grows with the chip bar's overflow
+      box.style.left = `${Math.round(Math.max(8, Math.min(r.right - box.offsetWidth, vw - 8 - box.offsetWidth)))}px`;
     }
-  });
-  const setOpen = (open: boolean) => {
-    group.dataset.open = String(open);
-    btn.setAttribute("aria-expanded", String(open));
-    if (!open) return;
-    const r = btn.getBoundingClientRect();
-    box.style.top = `${Math.round(r.bottom + 6)}px`;
-    box.style.left = "0px";                   // measured with the whole width to fit in, then placed under the arrow
-    const vw = document.documentElement.clientWidth;   // not innerWidth: that grows with the chip bar's overflow
-    box.style.left = `${Math.round(Math.max(8, Math.min(r.right - box.offsetWidth, vw - 8 - box.offsetWidth)))}px`;
   };
-  btn.addEventListener("click", () => setOpen(group.dataset.open !== "true"));
+  for (const btn of btns) btn.addEventListener("click", () => setOptsOpen(open === btn.dataset.for ? null : btn.dataset.for!));
   document.addEventListener("pointerdown", (e) => {
-    if (group.dataset.open === "true" && !group.contains(e.target as Node)) setOpen(false);
+    if (!open) return;
+    const t = e.target as Node;
+    const box = document.getElementById(`map-opts-${open}`), btn = btns.find((b) => b.dataset.for === open);
+    if (!box?.contains(t) && !btn?.contains(t)) setOptsOpen(null);
   });
-  ui.layers.addEventListener("scroll", () => setOpen(false), { passive: true });
-  window.addEventListener("resize", () => setOpen(false));
-  group.addEventListener("keydown", (e) => {
-    if (e.key !== "Escape" || group.dataset.open !== "true") return;
-    setOpen(false);
-    btn.focus();
-    e.stopPropagation();                      // Escape closes the menu, and leaves the selected storm
+  ui.layers.addEventListener("scroll", () => setOptsOpen(null), { passive: true });
+  window.addEventListener("resize", () => setOptsOpen(null));
+  ui.layers.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || !open) return;
+    const btn = btns.find((b) => b.dataset.for === open);
+    setOptsOpen(null);
+    btn?.focus();
+    e.stopPropagation();                      // Escape closes the menu, and leaves a tapped storm
   });
-  setStormOptsOpen = setOpen;
+  syncOpts();
 }
 
 // ---------------------------------------------------------------- start
@@ -1454,21 +1565,17 @@ async function start() {
   };
   storms = new StormLayer(map, {
     urls: { trails: stormFile("trails.json"), tracks: stormFile("tracks.json") },
-    frameAt: (t) => store.nearest("storms", t, 4),
-    ensureHistory: async () => { await ensureCatalog(); },
     panel: $<HTMLElement>("#map-storm-panel"),
     onLoading: (text) => {
       ui.loading.hidden = !text;
       if (text) ui.loading.textContent = text;
     },
+    onSelect: (sel) => stormSelected(sel),
   });
   storms.trails = state.stormTrails;
   app.dataset.storms = String(isStorms(state.layer));
-  if (stormsOn) {
-    document.querySelector<HTMLElement>(".map-storms-group")?.removeAttribute("hidden");
-    stormOptions();
-  }
-  Object.assign((window as unknown as Record<string, object>).__map, { storms });   // for debugging and tests
+  if (stormsOn) document.querySelector<HTMLElement>(".map-storms-group")?.removeAttribute("hidden");
+  Object.assign((window as unknown as Record<string, object>).__map, { storms, state });   // for debugging and tests
   renderLegend();
   const ok = await indexReady;
   if (!ok) setBanner("Couldn't reach the frame list at data.precip.science. Trying again every minute.");
@@ -1505,11 +1612,18 @@ async function start() {
   ui.prev.addEventListener("click", () => step(-1));
   ui.next.addEventListener("click", () => step(1));
   ui.latest.addEventListener("click", () => goLatest());
+  ui.life.addEventListener("click", async () => {      // back to the window, at the same time
+    leaveLife();
+    const t = current()?.t;
+    if (win().hours > 2.01) await ensureCatalog();
+    rebuildLoop(state.follow || t === undefined ? "latest" : t);
+    await showIdx(state.idx);
+  });
   ui.speed.value = String(state.speed);
   ui.speed.addEventListener("change", () => { state.speed = Number(ui.speed.value); });
   // The cards' tabs (Ian, Nov 30): tucked cards slide to the edge; the corner controls follow.
   drawers = new Drawers(app, (id) => {
-    if (id === "layers") { setExtrasOpen(false); setStormOptsOpen(false); }
+    if (id === "layers") { setExtrasOpen(false); setOptsOpen(null); }
     if (id === "time" && !saving) {
       if (!ui.gotoForm.hidden) { ui.gotoForm.hidden = true; ui.gotoOpen.setAttribute("aria-expanded", "false"); }
       if (!ui.saveForm.hidden) { ui.saveForm.hidden = true; ui.saveOpen.setAttribute("aria-expanded", "false"); clearSaveResult(); }
@@ -1554,6 +1668,9 @@ async function start() {
   });
   ui.layers.addEventListener("scroll", () => setExtrasOpen(false), { passive: true });
   chipScrollHint();
+  layerOptions();
+  layersScroll = vscroll(ui.layers, ui.layers.parentElement!);    // desktop: the layer card scrolls when it's taller than the room (Dec 9)
+  updateBottomInsets();
   window.addEventListener("resize", () => setExtrasOpen(false));
   extras.addEventListener("keydown", (e) => { if (e.key === "Escape") { setExtrasOpen(false); extrasBtn.focus(); } });
   radars = new RadarSites(map, dataOverride ? new URL("live/radars.json", dataOverride).href : cfg.radars, () => renderLegend());
@@ -1580,15 +1697,6 @@ async function start() {
     if (cellBtn) {                                          // show only that cell; again for all
       const c = Number(cellBtn.dataset.cell);
       setIsolate(state.isolate === c ? null : c);
-      return;
-    }
-    const u = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-units]");
-    if (u && u.getAttribute("aria-checked") !== "true") { setPrecip(u.dataset.units as PrecipUnits); return; }
-    const v = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-view]");
-    const f = family(state.layer);
-    if (v && f && v.getAttribute("aria-checked") !== "true") {
-      state.view = v.dataset.view as View;
-      setLayer(`${f}_${state.view}` as LayerId);
       return;
     }
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-pal]");
@@ -1622,7 +1730,7 @@ async function start() {
   });
   map.on("click", (e) => {
     if (radars?.hit(e.point)) return;          // a radar site: its details, not a pinned point
-    if (isStorms(state.layer)) {               // a storm: its family alone, with its numbers in the corner (D42; Ian, Dec 6)
+    if (isStorms(state.layer)) {               // a storm: its family alone, its numbers in the corner, its life on the time bar (D42; Ian, Dec 6 and 9)
       storms!.select(storms!.hit(e.point));
       return;
     }

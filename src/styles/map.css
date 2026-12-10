@@ -68,7 +68,7 @@ fieldset:disabled .map-choice { cursor: default; }
 /* ---------- the point panel ---------- */
 .map-panel {
   position: absolute; z-index: 3; top: 12px; right: 56px; width: 300px;
-  max-height: calc(100% - 24px); overflow: auto; padding: 12px 14px 14px;
+  max-height: calc(100% - 24px - var(--map-bottom-panel, 0px)); overflow: auto; padding: 12px 14px 14px;
 }
 .map-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .map-panel-head h2 {
@@ -355,7 +355,7 @@ a.map-btn { text-decoration: none; }
 .map-radar-pop-head { font-size: 0.875rem; }
 .map-radar-pop .maplibregl-popup-tip { border-top-color: var(--color-rule-strong); border-bottom-color: var(--color-rule-strong); }
 .map-radar-pop .maplibregl-popup-close-button { font-size: 1.1rem; width: 28px; height: 28px; color: var(--color-text-muted); }
-/* ---------- S12: the storm layer's time legend, its options and the selected storm's panel ---------- */
+/* ---------- S12: the storm layer's time legend and the selected storm's panel; every layer's options ---------- */
 .map-storm-keys { margin-top: 2px; }
 .map-storm-keys li { gap: 6px; }
 .map-storm-keys svg { flex: none; }
@@ -363,51 +363,100 @@ a.map-btn { text-decoration: none; }
   display: inline-block; width: 18px; height: 10px; border: 1px solid rgb(46 36 29 / 0.45);
   border-radius: 45%; box-shadow: 0 0 0 1px rgb(243 236 222 / 0.45);
 }
-/* trails and the reflectivity under the storms (Ian, Dec 6): listed under ST while it's on */
-.map-storm-opts-btn { display: none; }
-.map-storm-opts {
+.map-storm-hourkey { display: inline-flex; align-items: center; gap: 3px; }
+.map-storm-hourkey i { width: 8px; height: 8px; border-radius: 50%; background: var(--paper); border: 2px solid #2F4B9A; }
+.map-storm-hourkey b {
+  font-size: 0.625rem; font-weight: var(--weight-medium); padding: 0 3px; border: 1px solid var(--umber);
+  border-radius: 3px; background: var(--paper); line-height: 1.35;
+}
+.map-storm-joinkey {
+  width: 8px; height: 8px; margin: 0 3px; transform: rotate(45deg); background: var(--paper); border: 1.5px solid var(--umber);
+}
+.map-legend-foot.map-storm-tip { margin-top: 2px; }
+
+/* a layer's own choices (map.astro's OPTS): listed under it while it's on (Ian, Dec 6 and 9) */
+.map-opts-btn { display: none; }
+.map-opts {
   display: none; grid-template-columns: auto auto; justify-content: start; align-items: center; gap: 4px 8px; margin: 2px 0 4px;
 }
-.mapapp[data-storms="true"] .map-storm-opts { display: grid; }
-.map-storm-opt { display: contents; }
-.map-storm-opt-h { font-size: 0.75rem; color: var(--color-text-muted); }
-.map-storm-opts .map-seg span { height: 26px; padding: 0 8px; font-size: 0.75rem; }
-/* the selected storm's numbers, in the corner (Ian, Dec 6), where a pinned point's panel goes */
+.map-opts[data-active="true"] { display: grid; }
+.map-opt { display: contents; }
+.map-opt-h { font-size: 0.75rem; color: var(--color-text-muted); }
+.map-opts .map-seg span { height: 26px; padding: 0 8px; font-size: 0.75rem; }
+
+/* the layer card scrolls when it's taller than the room (Dec 9), with a drawn bar like the phone chips' */
+.map-layers { overflow-y: auto; scrollbar-width: none; }
+.map-layers::-webkit-scrollbar { display: none; }
+.map-vscroll { position: absolute; right: 3px; width: 3px; border-radius: 2px; background: rgb(46 36 29 / 0.12); pointer-events: none; z-index: 1; }
+.map-vscroll span { position: absolute; left: 0; right: 0; border-radius: 2px; background: rgb(46 36 29 / 0.5); }
+
+/* a tapped storm's life on the time bar (Dec 9): its chip stands in for the window buttons */
+.map-life { gap: 6px; white-space: nowrap; }
+.map-life-x { font-size: 1.05rem; line-height: 1; }
+.mapapp[data-life="true"] #map-windows { display: none; }
+
+/* the selected storm's numbers, in the corner (Ian, Dec 6), each opening its time series (Dec 9) */
+.map-storm-panel { display: flex; flex-direction: column; overflow: hidden; padding-right: 10px; }
+.map-storm-panel[hidden], .map-life[hidden] { display: none; }          /* their display would beat [hidden] */
+.map-panel-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: none; margin-right: -6px; padding-right: 8px; }
+.map-panel-scroll::-webkit-scrollbar { display: none; }
+.map-storm-panel[data-folded="true"] .map-stats, .map-storm-panel[data-folded="true"] .map-storm-note { display: none; }
 .map-storm-name { font-size: 0.9375rem; font-weight: var(--weight-semibold); }
 .map-storm-id { font-variant-numeric: tabular-nums; }
-.map-storm-values {
-  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 12px; margin: 0; font-size: 0.8125rem;
+.map-stats { list-style: none; margin: 0; padding: 0; }
+.map-stat {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: baseline; width: 100%;
+  padding: 3px 0; border: 0; border-top: 1px solid rgb(46 36 29 / 0.08); background: none; color: inherit;
+  font: inherit; font-size: 0.8125rem; text-align: left; cursor: pointer;
 }
-.map-storm-values dt { color: var(--color-text-muted); }
-.map-storm-values dd { margin: 0; font-weight: var(--weight-medium); }
-.map-storm-panel .map-storm-values + p, .map-storm-hours { margin-top: 8px; font-size: 0.75rem; }
-.map-storm-loading { white-space: nowrap; }
-.map-legend-foot.map-storm-tip { margin-top: 2px; }
+.map-stats li:first-child .map-stat { border-top: 0; }
+.map-stat:hover .map-stat-k, .map-stat:focus-visible .map-stat-k { color: var(--color-text); }
+.map-stat:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 1px; }
+.map-stat-k { display: inline-flex; align-items: center; gap: 2px; color: var(--color-text-muted); }
+.map-stat-v { font-weight: var(--weight-medium); }
+.map-stat-chev { flex: none; margin-left: -3px; transition: transform 160ms ease; }
+.map-stat[aria-expanded="true"] .map-stat-chev { transform: rotate(90deg); }
+.map-stat-chart { padding: 0 0 6px; }
+.map-stat-keys { display: flex; flex-wrap: wrap; gap: 2px 10px; margin: 0 0 2px; font-size: 0.6875rem; color: var(--color-text-muted); }
+.map-stat-keys span { display: inline-flex; align-items: center; gap: 4px; }
+.map-stat-keys b { display: inline-block; width: 14px; border-top: 2px solid; }
+.map-stat-keys i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; }
+.map-stat-keys .map-stat-unit { margin-left: auto; }
+.map-stat-plot { position: relative; }
+.map-stat-plot svg { display: block; max-width: 100%; height: auto; }
+.map-stat-now { position: absolute; width: 0; border-left: 1.5px solid var(--color-accent); pointer-events: none; }
+.map-stat-dot {
+  position: absolute; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%;
+  background: var(--color-accent); box-shadow: 0 0 0 1.5px var(--paper-light); pointer-events: none;
+}
+.map-stat-empty { margin: 2px 0 6px; font-size: 0.75rem; }
+.map-storm-note { margin-top: 8px; font-size: 0.75rem; }
 @media (max-width: 720px) {
   .map-legend[data-kind="storms"] .map-storm-keys { flex: 1 0 100%; }
   .map-storm-tip { display: none; }                         /* phones: the legend stays short */
-  /* phones: an arrow beside the ST chip opens the options, like the Map chip's menu */
-  .mapapp[data-storms="true"] .map-storm-opts { display: none; }
-  .mapapp[data-storms="true"] .map-storm-opts-btn {
+  /* phones: an arrow beside the active chip opens its choices, like the Map chip's menu */
+  .map-opts[data-active="true"] { display: none; }
+  .map-opts-btn[data-active="true"] {
     display: inline-flex; align-items: center; justify-content: center; min-width: 30px; min-height: 34px;
     margin-left: -5px; padding: 0 3px; border: 1px solid var(--umber); border-left-color: rgb(247 242 232 / 0.4);
     background: var(--umber); color: var(--paper); cursor: pointer;
   }
-  .map-storm-opts-btn svg { width: 16px; height: 16px; transition: transform 160ms ease; }
-  .map-storm-opts-btn[aria-expanded="true"] svg { transform: rotate(180deg); }
-  .map-storm-opts-btn:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 1px; }
-  .mapapp .map-storms-group[data-open="true"] .map-storm-opts {
+  .map-opts-btn svg { width: 16px; height: 16px; transition: transform 160ms ease; }
+  .map-opts-btn[aria-expanded="true"] svg { transform: rotate(180deg); }
+  .map-opts-btn:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 1px; }
+  .mapapp .map-opts[data-open="true"] {
     display: grid; gap: 8px 10px; position: fixed; z-index: 6; margin: 0; padding: 8px 10px;
     background: rgb(247 242 232 / 0.97); border: 1px solid var(--color-rule-strong); box-shadow: 0 2px 8px rgb(46 36 29 / 0.2);
   }
-  .map-storm-opt-h { font-size: 0.8125rem; }
-  .map-storm-opts .map-seg span { height: 36px; padding: 0 12px; font-size: 0.8125rem; }
-  .mapapp:has(.map-storms-group[data-open="true"]) .map-top { z-index: 4; }   /* above the storm panel */
-  .map-storm-panel { max-height: 38%; }
+  .map-opt-h { font-size: 0.8125rem; }
+  .map-opts .map-seg span { height: 36px; padding: 0 12px; font-size: 0.8125rem; }
+  .mapapp:has(.map-opts[data-open="true"]) .map-top { z-index: 4; }   /* above the storm panel */
+  .map-layers { overflow-y: hidden; }
+  .map-storm-panel { max-height: 40%; }
   .map-storm-name { font-size: 0.875rem; }
-  .map-storm-values { font-size: 0.75rem; gap: 2px 10px; }
+  .map-stat { font-size: 0.75rem; gap: 10px; padding: 4px 0; }
 }
-@media (prefers-reduced-motion: reduce) { .map-storm-opts-btn svg { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .map-opts-btn svg, .map-stat-chev { transition: none; } }
 @media (max-width: 720px) {
   .map-radar-key { margin: 0; flex: 1 0 100%; }
 }
@@ -598,7 +647,6 @@ a.map-btn { text-decoration: none; }
 .map-legend .map-axis-name { font-size: 0.6875rem; color: var(--color-text-muted); margin: 0; }
 .map-matrix-note { margin: 4px 0 0; font-size: 0.6875rem; max-width: 16rem; }
 .map-matrix-note:empty { display: none; }
-.map-views, .map-units { margin-right: 6px; }
 
 /* phones: a scrollbar under the layer chips until they've been scrolled or the tab used (Ian, Dec 2) */
 .map-chip-scroll { display: none; }

@@ -1,6 +1,6 @@
 // The legend for the layer on screen, from the palette's legend spec (colormaps.json).
 import type { Palette } from "./colors";
-import { formatNumber, inchText, VIEWS, VIEW_NAMES, type PrecipUnits, type View } from "./layers";
+import { formatNumber, inchText, type PrecipUnits, type View } from "./layers";
 import { AHEAD_MIN, PAST_MIN, TIME_STOPS, YOUNG_MIN } from "./stormstyle";
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
@@ -116,7 +116,7 @@ function rampHtml(L: Extract<Palette["legend"], { kind: "continuous" }>): string
  * forecast (dashed) or, scrolled back in time, what it went on to do (solid). Under the storms, the
  * composite reflectivity's color bar, smaller.
  */
-export function stormLegendHtml(title: string, short: string, page: string): string {
+export function stormLegendHtml(title: string, short: string, page: string, selected = false): string {
   const span = PAST_MIN + AHEAD_MIN;
   const at = (m: number) => (((Math.max(-PAST_MIN, Math.min(AHEAD_MIN, m)) + PAST_MIN) / span) * 100).toFixed(2);
   const grad = TIME_STOPS.map(([m, c]) => `${c} ${at(m)}%`).join(", ");
@@ -131,14 +131,20 @@ export function stormLegendHtml(title: string, short: string, page: string): str
     <ul class="map-legend-items map-storm-keys">
       <li>${line(false, TIME_STOPS[1][1])}Track</li>
       <li>${line(true, TIME_STOPS[4][1])}Forecast</li>
-      <li><span class="map-storm-young" aria-hidden="true"></span>New, under ${YOUNG_MIN} min</li>
+      <li><span class="map-storm-young" aria-hidden="true"></span>New, under ${YOUNG_MIN} min</li>${selected ? `
+      <li><span class="map-storm-hourkey" aria-hidden="true"><i></i><b>18 UTC</b></span>Each hour</li>
+      <li><span class="map-storm-joinkey" aria-hidden="true"></span>Merger or split</li>` : ""}
     </ul>
-    <p class="visually-hidden">Storm outlines over the composite reflectivity. Behind each storm, its track (the last hour, its whole track, or none, as the Trails menu says), bluer and fainter with age; ahead of it, greener with lead, its forecast to ${AHEAD_MIN} min (dashed). Storms first seen under ${YOUNG_MIN} min ago are faint and have no forecast. Tap or click a storm for its family alone, its outline every hour and its numbers.</p>
+    <p class="visually-hidden">Storm outlines over the composite reflectivity. Behind each storm, its track (the last hour, its whole track, or none, as the Trails menu says), bluer and fainter with age; ahead of it, greener with lead, its forecast to ${AHEAD_MIN} min (dashed). Storms first seen under ${YOUNG_MIN} min ago are faint and have no forecast. Tap or click a storm for its family alone, with a mark at each hour along its track, its numbers and their time series, and its life on the time bar.</p>
     <p class="map-legend-foot"><span class="swatch swatch-nocov"></span>No radar coverage</p>
     <p class="map-legend-foot map-storm-tip">Tap or click a storm for its family and history.</p>`;
 }
 
-/** `short`: the layer's shorthand (HTML, layers.ts), shown before the title. `view`: S20's Rain/Snow/All switch. */
+/**
+ * `short`: the layer's shorthand (HTML, layers.ts), shown before the title. `precip`: P48's units for
+ * its ticks. The card's only switch is the color map (Ian, Dec 9); a layer's other choices (S20's
+ * Rain, Snow and All, P48's units) are in the layer card.
+ */
 export function legendHtml(title: string, p: Palette, choices: { id: string; label: string }[], page?: string, short?: string, view?: View,
   precip?: PrecipUnits): string {
   const L = p.legend;
@@ -169,18 +175,8 @@ export function legendHtml(title: string, p: Palette, choices: { id: string; lab
         .map((c) => `<button type="button" role="radio" class="map-pal-btn" data-pal="${c.id}" aria-checked="${c.id === p.id}">${esc(c.label)}</button>`)
         .join("")}</span>`
     : "";
-  const views = view
-    ? `<span class="map-pal map-views" role="radiogroup" aria-label="View">${VIEWS
-        .map((v) => `<button type="button" role="radio" class="map-pal-btn" data-view="${v}" aria-checked="${v === view}">${VIEW_NAMES[v]}</button>`)
-        .join("")}</span>`
-    : "";
-  const unitSwitch = precip
-    ? `<span class="map-pal map-units" role="radiogroup" aria-label="Units">${(["mm", "in"] as const)
-        .map((u) => `<button type="button" role="radio" class="map-pal-btn" data-units="${u}" aria-checked="${u === precip}">${u}</button>`)
-        .join("")}</span>`
-    : "";
   const info = page ? infoLink(page, title) : "";
   const sym = short ? `<span class="map-short">${short}</span>` : "";
-  return `<div class="map-legend-head"><p class="map-legend-title">${sym}${esc(title)}${units}${info}</p>${views}${unitSwitch}${swap}</div>${body}
+  return `<div class="map-legend-head"><p class="map-legend-title">${sym}${esc(title)}${units}${info}</p>${swap}</div>${body}
     <p class="map-legend-foot"><span class="swatch swatch-nocov"></span>No radar coverage</p>`;
 }

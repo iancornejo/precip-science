@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@astrojs/sitemap": "^3.7.6",
+    "@observablehq/plot": "^0.6.19",
     "@protomaps/basemaps": "^5.7.2",
     "astro": "^7.4.13",
     "gifenc": "^1.0.3",

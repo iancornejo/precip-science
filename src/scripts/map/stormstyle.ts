@@ -12,18 +12,30 @@ export const PAST_MIN = 180;
 /** D44: how far ahead, in minutes (TREND's 60-min forecast, or what the storm did next). */
 export const AHEAD_MIN = 60;
 
-/** Minutes from now (negative: before) and their colors. */
+/**
+ * Minutes from now (negative: before) and their colors. Dec 9 (Ian asked for a contrast check): the
+ * ends darkened, since the old light blue sank into the 10-15 dBZ blues and the forecast's green into
+ * the 15-20 dBZ greens. Worst cases, as CIEDE2000 differences over every ChaseSpectral color: against
+ * faded echo, 3 -> 9 (line) and 9.5 -> 20 (line against its halo); full echo, 1.7 -> 10.6 and 14 -> 27.
+ */
 export const TIME_STOPS: [number, string][] = [
-  [-180, "#8FAADB"],
+  [-180, "#7088C2"],
   [-60, "#2F4B9A"],
   [-15, "#26356C"],
   [0, "#1B1512"],
-  [20, "#2C5F48"],
-  [60, "#64B08E"],
+  [20, "#255640"],
+  [60, "#3F8A69"],
 ];
 
-/** Fainter with time: line opacity by minutes from now, either way. */
-export const OPACITY_STOPS: [number, number][] = [[0, 1], [60, 0.82], [180, 0.5]];
+/** Fainter with time: line opacity by minutes from now, either way (not below 0.65, Dec 9). */
+export const OPACITY_STOPS: [number, number][] = [[0, 1], [60, 0.85], [180, 0.65]];
+/** The paper halo under each line, by minutes from now: firmer than the line's own fading (Dec 9). */
+export const HALO_STOPS: [number, number][] = [[0, 0.9], [180, 0.6]];
+
+/** Held still, tracks are drawn through their positions every this many minutes (Ian, Dec 9). */
+export const TRACK_STEP_MIN = 15;
+/** A tapped storm's hour marks fade out as the storm comes within this many minutes of them. */
+export const MARK_FADE_MIN: [number, number] = [10, 30];
 
 export const OUTLINE = "#2E241D";       // umber, the site's ink
 export const CASING = "#F3ECDE";        // paper, under every line so it reads over the echo
@@ -38,5 +50,3 @@ export type EchoMode = "off" | "faded" | "full";
 export const ECHO_MODES: EchoMode[] = ["off", "faded", "full"];
 export const ECHO_DEFAULT: EchoMode = "faded";
 export const ECHO_ALPHA: Record<EchoMode, number> = { off: 0, faded: 0.45, full: 1 };
-/** A tapped storm's outline every hour, back through its family's life (storm files are kept 48 hr). */
-export const HOURS_BACK_MAX = 48;

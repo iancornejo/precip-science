@@ -22,7 +22,7 @@ const COAST = "#22354E";
 type LineWidth = NonNullable<Extract<LayerSpecification, { type: "line" }>["paint"]>["line-width"];
 const COAST_WIDTH: LineWidth = ["interpolate", ["linear"], ["zoom"], 3, 0.7, 8, 1.2];
 
-const FONT = { regular: "geom-regular", medium: "geom-medium", bold: "geom-semibold", italic: "geom-italic" };
+export const FONT = { regular: "geom-regular", medium: "geom-medium", bold: "geom-semibold", italic: "geom-italic" };
 
 // Optional terrain: a hillshade from the AWS-hosted Terrain Tiles (Mapzen, open data), drawn under
 // the radar and off until the reader turns it on.
