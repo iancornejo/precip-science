@@ -116,7 +116,7 @@ function rampHtml(L: Extract<Palette["legend"], { kind: "continuous" }>): string
  * forecast (dashed) or, scrolled back in time, what it went on to do (solid). Under the storms, the
  * composite reflectivity's color bar, smaller.
  */
-export function stormLegendHtml(title: string, short: string, page: string, selected = false): string {
+export function stormLegendHtml(title: string, short: string, page: string, selected = false, next = false): string {
   const span = PAST_MIN + AHEAD_MIN;
   const at = (m: number) => (((Math.max(-PAST_MIN, Math.min(AHEAD_MIN, m)) + PAST_MIN) / span) * 100).toFixed(2);
   const grad = TIME_STOPS.map(([m, c]) => `${c} ${at(m)}%`).join(", ");
@@ -133,7 +133,9 @@ export function stormLegendHtml(title: string, short: string, page: string, sele
       <li>${line(true, TIME_STOPS[4][1])}Forecast</li>
       <li><span class="map-storm-young" aria-hidden="true"></span>New, under ${YOUNG_MIN} min</li>${selected ? `
       <li><span class="map-storm-hourkey" aria-hidden="true"><i></i><b>18 UTC</b></span>Each hour</li>
-      <li><span class="map-storm-joinkey" aria-hidden="true"></span>Merger or split</li>` : ""}
+      ${next ? `<li><span class="map-storm-joinkey" data-k="m" aria-hidden="true"></span>Merger</li>
+      <li><span class="map-storm-joinkey" data-k="s" aria-hidden="true"></span>Split</li>`
+        : `<li><span class="map-storm-joinkey" aria-hidden="true"></span>Merger or split</li>`}` : ""}
     </ul>
     <p class="visually-hidden">Storm outlines over the composite reflectivity. Behind each storm, its track (the last hour, its whole track, or none, as the Trails menu says), bluer and fainter with age; ahead of it, greener with lead, its forecast to ${AHEAD_MIN} min (dashed). Storms first seen under ${YOUNG_MIN} min ago are faint and have no forecast. Tap or click a storm for its family alone, with a mark at each hour along its track, its numbers and their time series, and its life on the time bar.</p>
     <p class="map-legend-foot"><span class="swatch swatch-nocov"></span>No radar coverage</p>

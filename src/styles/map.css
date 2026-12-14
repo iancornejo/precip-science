@@ -395,6 +395,10 @@ a.map-btn { text-decoration: none; }
 .map-storm-joinkey {
   width: 8px; height: 8px; margin: 0 3px; transform: rotate(45deg); background: var(--paper); border: 1.5px solid var(--umber);
 }
+/* the Dec 13 round: a merger red, a split blue, with a paper rim (stormstyle.ts's MERGE and SPLIT) */
+.map-storm-joinkey[data-k] { width: 9px; height: 9px; border: 1.5px solid var(--paper); box-shadow: 0 0 0 0.75px rgb(46 36 29 / 0.5); }
+.map-storm-joinkey[data-k="m"] { background: var(--glass-red); }
+.map-storm-joinkey[data-k="s"] { background: #0b6fd8; }
 .map-legend-foot.map-storm-tip { margin-top: 2px; }
 
 /* a layer's own choices (map.astro's OPTS): listed under it while it's on (Ian, Dec 6 and 9) */

@@ -9,13 +9,16 @@
 // splits" its whole family added up (stormstats.ts), and precipitation type replaces the echo types.
 import type * as PlotNS from "@observablehq/plot";
 
-import { OUTLINE, YOUNG_MIN } from "./stormstyle";
+import { CASING, MERGE, OUTLINE, SPLIT, YOUNG_MIN } from "./stormstyle";
 import type { StormProps } from "./storms";
 import { hasValue as has, PT, statList, TYPES, type Stat, type StatsMode, type Values } from "./stormstats";
 import { vscroll } from "./vscroll";
 
-/** Scan times (ms) along the main line, its numbers at each, and the family's merger and split times. */
-export interface Series { t: number[]; v: Record<string, (number | null)[]>; joins: number[] }
+/**
+ * Scan times (ms) along the main line, its numbers at each, and the family's merger and split times;
+ * in the Dec 13 round (`events`), its line's, and which each was.
+ */
+export interface Series { t: number[]; v: Record<string, (number | null)[]>; joins: number[]; events?: { t: number; merge: boolean }[] }
 
 interface PanelState { fam: string; focus: StormProps | null; n: number; T: number; series: Series | null; playing: boolean;
   values: Values | null; mode: StatsMode }
@@ -158,8 +161,8 @@ export class StormPanel {
       ? `First seen under ${YOUNG_MIN} min ago, so no forecast yet.`
       : !(st.series && st.series.t.length > 1) ? ""
         : !this.onMode ? "Rows open their time series along the storm's main line (UTC); dashed ticks are mergers and splits."
-          : fam ? "The whole family, added up: areas summed, means weighted by area, the highest maxima. Rows open their time series (UTC); dashed ticks are its mergers and splits."
-            : "The numbers follow this storm's own line, through its largest parent and child at each merger and split. Rows open their time series (UTC); dashed ticks are where its line merged or split.";
+          : fam ? "The whole family, added up: areas summed, means weighted by area, the highest maxima. Rows open their time series (UTC); along their bottom, where its storm's line merged (red) or split (blue)."
+            : "The numbers follow this storm's own line, through its largest parent and child at each merger and split. Rows open their time series (UTC); along their bottom, where its line merged (red) or split (blue).";
     if (st.series !== this.chartSeries) { this.charts.clear(); this.chartSeries = st.series; }
     for (const key of this.open) {
       if (this.folded) break;
@@ -191,6 +194,12 @@ export class StormPanel {
     const W = Math.max(200, Math.round(box.clientWidth || this.scroll?.clientWidth || 260));
     const tickFormat = (d: Date) => `${String(d.getUTCHours()).padStart(2, "0")}`;
     const joins = S.joins.filter((t) => t >= S.t[0] && t <= S.t[S.t.length - 1]).map((t) => new Date(t));
+    // the Dec 13 round: its line's mergers (red) and splits (blue), small diamonds along the bottom in
+    // place of the dashed ticks (a big family's made a barcode)
+    const evs = (S.events ?? []).filter((e) => e.t >= S.t[0] && e.t <= S.t[S.t.length - 1]).map((e) => ({ t: new Date(e.t), merge: e.merge }));
+    const under = S.events ? [] : [Plot.ruleX(joins, { stroke: OUTLINE, strokeOpacity: 0.35, strokeDasharray: "2,2" })];
+    const over = [true, false].map((m) => Plot.dot(evs.filter((e) => e.merge === m), { x: "t", frameAnchor: "bottom", dy: -4,
+      symbol: "diamond", r: 3.4, fill: m ? MERGE : SPLIT, stroke: CASING, strokeWidth: 1.1 }));
     const common = {
       width: W, height: 96, marginTop: 8, marginRight: 10, marginBottom: 20, marginLeft: 40,
       style: { background: "transparent", fontSize: "10px", fontFamily: "inherit", color: MUTED, overflow: "visible" },
@@ -217,12 +226,13 @@ export class StormPanel {
         color: { domain: classes.map((x) => x.label), range: classes.map((x) => x.color) },
         marks: [
           Plot.areaY(long, { x: "t", y: "share", fill: "type", order: classes.map((x) => x.label), curve: "step-after", fillOpacity: 0.85 }),
-          Plot.ruleX(joins, { stroke: OUTLINE, strokeOpacity: 0.35, strokeDasharray: "2,2" }),
+          ...under,
+          ...over,
           Plot.tip(tips, Plot.pointerX({ x: "t", y: "share", title: (d: { t: Date; text: string }) => `${hhmm(+d.t)} UTC\n${d.text}` })),
         ] });
       main = stat.stack === "pt" ? "" : "fc";
       keys = (stat.stack === "pt" ? present : classes).map((x) => `<span><i style="background:${x.color}"></i>${x.label}</span>`).join("")
-        || `<span class="muted">No precipitation type yet: it's in the storm files from Dec 13.</span>`;
+        || `<span class="muted">No precipitation type for these times yet.</span>`;
     } else {
       const lines = stat.lines!;
       const data = S.t.map((t, i) => {
@@ -241,9 +251,10 @@ export class StormPanel {
         y: { grid: true, ticks: 3, label: null, nice: true, zero: !!stat.zero,
           ...(domain ? { domain } : {}) },
         marks: [
-          Plot.ruleX(joins, { stroke: OUTLINE, strokeOpacity: 0.35, strokeDasharray: "2,2" }),
+          ...under,
           ...lines.map((l) => Plot.line(data, { x: "t", y: l.k, stroke: l.color, strokeWidth: l === lines[0] ? 1.7 : 1.2,
             strokeDasharray: l.dash })),                // a missing number breaks the line
+          ...over,
           Plot.tip(data, Plot.pointerX({ x: "t", y: lines[0].k,
             title: (d: Record<string, unknown>) => `${hhmm(+(d.t as Date))} UTC\n` + lines.map((l) => {
               const v = d[l.k] as number | null;

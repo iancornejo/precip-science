@@ -20,7 +20,7 @@ import {
 import { shares } from "./stormpanel";
 import { hasValue as has, PT, statList, type Stat, type StatsMode } from "./stormstats";
 import type { StormSnapshot } from "./storms";
-import { AHEAD_MIN, CASING, PAST_MIN, SELECTED, TIME_STOPS, YOUNG_MIN, type EchoMode } from "./stormstyle";
+import { AHEAD_MIN, CASING, MERGE, PAST_MIN, SELECTED, SPLIT, TIME_STOPS, YOUNG_MIN, type EchoMode } from "./stormstyle";
 
 export type Place = "over" | "beside" | "own";
 type Rect = { x: number; y: number; w: number; h: number };
@@ -109,13 +109,22 @@ function keyLine(ctx: CanvasRenderingContext2D, x: number, y: number, color: str
   ctx.restore();
 }
 
-function diamond(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, stroke: string) {
+/** A diamond: a paper one with an ink edge, or (Dec 13) a merger's red or a split's blue with a paper rim. */
+function diamond(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, stroke: string, fill: string = CASING, width = 1.4) {
   ctx.save();
-  ctx.fillStyle = CASING;
+  ctx.fillStyle = fill;
   ctx.strokeStyle = stroke;
-  ctx.lineWidth = 1.4;
+  ctx.lineWidth = width;
+  ctx.lineJoin = "round";
   ctx.beginPath(); ctx.moveTo(x, y - r); ctx.lineTo(x + r, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r, y); ctx.closePath();
-  ctx.fill(); ctx.stroke();
+  if (fill !== CASING) {               // a hairline of ink around the rim, as on the map
+    ctx.strokeStyle = "rgba(46,36,29,0.45)";
+    ctx.lineWidth = width + 1;
+    ctx.stroke();
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = width;
+  }
+  ctx.stroke(); ctx.fill();
   ctx.restore();
 }
 
@@ -149,8 +158,10 @@ export function stormLegendCard(ctx: CanvasRenderingContext2D, title: string, w:
         ctx.beginPath(); ctx.arc(x + 6, y, 4, 0, 2 * Math.PI); ctx.fillStyle = CASING; ctx.fill();
         ctx.strokeStyle = TIME_STOPS[2][1]; ctx.lineWidth = 2; ctx.stroke();
       } },
-      { w: 12, label: "Merger or split", mark: (x, y) => diamond(ctx, x + 6, y, 5, UMBER) },
-      { w: 16, label: o.mode === "family" ? "Storms its numbers add up" : "Its storm now", mark: (x, y) => outlineKey(ctx, x, y, SELECTED, 2) },
+      { w: 12, label: "Merger", mark: (x, y) => diamond(ctx, x + 6, y, 5.2, CASING, MERGE, 1.6) },
+      { w: 12, label: "Split", mark: (x, y) => diamond(ctx, x + 6, y, 5.2, CASING, SPLIT, 1.6) },
+      { w: 16, label: "Its storm now", mark: (x, y) => outlineKey(ctx, x, y, SELECTED, 2) },
+      { w: 16, label: o.mode === "family" ? "Rest of its family, added up too" : "Rest of its family", mark: (x, y) => outlineKey(ctx, x, y, UMBER, 1.3) },
     );
   }
   ctx.font = font(400, 12);
@@ -476,11 +487,13 @@ function drawChart(ctx: CanvasRenderingContext2D, stat: Stat, S: NonNullable<Sto
   ctx.strokeStyle = "rgba(46, 36, 29, 0.08)";
   ctx.lineWidth = 1;
   for (let t = Math.ceil(t0 / 3600e3) * 3600e3; t <= t1; t += 3600e3) { ctx.beginPath(); ctx.moveTo(sx(t), y); ctx.lineTo(sx(t), y + h); ctx.stroke(); }
+  let none = !!stat.stack;
   if (stat.stack) {
     // a 100 % chart, step by step (precipitation type, Dec 13)
     for (let i = 0; i < S.t.length; i++) {
       const sh = shares(S, i, stat.stack);
       if (!sh) continue;
+      none = false;
       const xa = sx(S.t[i]), xb = sx(i + 1 < S.t.length ? Math.min(S.t[i + 1], S.t[i] + 6 * 60e3) : S.t[i] + 2 * 60e3);
       let cum = 0;
       for (const p of sh) {
@@ -511,11 +524,22 @@ function drawChart(ctx: CanvasRenderingContext2D, stat: Stat, S: NonNullable<Sto
       ctx.setLineDash([]);
     });
   }
-  // mergers and splits
-  ctx.strokeStyle = "rgba(46, 36, 29, 0.4)";
-  ctx.setLineDash([2, 2]);
-  for (const t of S.joins) if (t >= t0 && t <= t1) { ctx.beginPath(); ctx.moveTo(sx(t) + 0.5, y); ctx.lineTo(sx(t) + 0.5, y + h); ctx.stroke(); }
-  ctx.setLineDash([]);
+  if (none) {
+    ctx.font = font(400, 10.5);
+    ctx.fillStyle = UMBER_MUTED;
+    ctx.textAlign = "center";
+    ctx.fillText("No precipitation type for these times yet", px + pw / 2, y + h / 2 + 3.5);
+    ctx.textAlign = "left";
+  }
+  // mergers and splits: its line's, red and blue along the bottom (Dec 13, second look), or dashed ticks
+  if (S.events) {
+    for (const e of S.events) if (e.t >= t0 && e.t <= t1) diamond(ctx, sx(e.t), y + h - 5, 3.6, CASING, e.merge ? MERGE : SPLIT, 1.6);
+  } else {
+    ctx.strokeStyle = "rgba(46, 36, 29, 0.4)";
+    ctx.setLineDash([2, 2]);
+    for (const t of S.joins) if (t >= t0 && t <= t1) { ctx.beginPath(); ctx.moveTo(sx(t) + 0.5, y); ctx.lineTo(sx(t) + 0.5, y + h); ctx.stroke(); }
+    ctx.setLineDash([]);
+  }
   ctx.restore();
   ctx.strokeStyle = RULE;
   ctx.lineWidth = 1;

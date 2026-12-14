@@ -38,13 +38,28 @@ export const TRACK_STEP_MIN = 15;
 export const MARK_FADE_MIN: [number, number] = [10, 30];
 /**
  * Ian (Dec 13): a merger or split shows only once it has happened (the ones still ahead cluttered the
- * view), and pops up for this many minutes of storm time, larger, red and named, then stays as a diamond.
+ * view), and pops up for this many minutes of storm time, larger and with a ring, then stays as a diamond.
  */
 export const POP_MIN = 10;
+/**
+ * Dec 13, second look (Ian: a big family looked busier, not clearer): off the tapped storm's line, a
+ * merger or split goes this long after it happens, fading over the last 15 min; so do the tracks that
+ * merged into its line or split off it (its own line's view). The whole family's view draws the last
+ * PAST_MIN of its tracks.
+ */
+export const JOIN_KEEP_MIN = 60;
 
 export const OUTLINE = "#2E241D";       // umber, the site's ink
 export const CASING = "#F3ECDE";        // paper, under every line so it reads over the echo
 export const SELECTED = "#A3352A";      // Cherokee red: the storm you tapped
+/**
+ * Ian (Dec 13): mergers red, splits blue, as filled diamonds with a paper rim. The blue is brighter
+ * than the tracks' so a split reads on them: CIEDE2000 12 from the nearest track color (7 under the
+ * deuteranomaly, protanomaly and tritanomaly simulations), 27 from the faded reflectivity; red against
+ * blue 44 or more with and without them.
+ */
+export const MERGE = SELECTED;
+export const SPLIT = "#0B6FD8";
 
 /** The ST layer's trails menu (Ian, Dec 6): none, each storm's last hour (the default), or the whole track. */
 export type TrailMode = "off" | "hour" | "whole";

@@ -21,6 +21,10 @@
 // the forecast path, dashed. Marks fade out as the storm comes within 10 min of them. Its forecast
 // outlines stay. The numbers, with their time series along the main line, go in a corner panel
 // (stormpanel.ts), and the time bar runs over the family's life (main.ts).
+//
+// The Dec 13 round (map.yaml's next): the numbers follow the tapped storm's own line or add up its
+// whole family, and since its second look each view draws what it counts (drawFamily): mergers red,
+// splits blue, nothing more than an hour ahead.
 import * as maplibregl from "maplibre-gl";
 import type { Feature, FeatureCollection, Geometry, Position } from "geojson";
 
@@ -28,8 +32,8 @@ import { FONT } from "./basemap";
 import type { Frame } from "./frames";
 import { StormPanel, type Series } from "./stormpanel";
 import { addUp, fillFrom, propsValues, PT_KEYS, seriesAt, STATS_MODE_KEY, type StatsMode, type Values } from "./stormstats";
-import { AHEAD_MIN, CASING, HALO_STOPS, MARK_FADE_MIN, OPACITY_STOPS, OUTLINE, POP_MIN, SELECTED, TIME_STOPS, TRACK_STEP_MIN,
-  TRAILS_DEFAULT, YOUNG_MIN, type TrailMode } from "./stormstyle";
+import { AHEAD_MIN, CASING, HALO_STOPS, JOIN_KEEP_MIN, MARK_FADE_MIN, MERGE, OPACITY_STOPS, OUTLINE, PAST_MIN, POP_MIN, SELECTED,
+  SPLIT, TIME_STOPS, TRACK_STEP_MIN, TRAILS_DEFAULT, YOUNG_MIN, type TrailMode } from "./stormstyle";
 
 export type StormMode = "play" | "latest" | "still";
 
@@ -101,8 +105,7 @@ export interface StormOpts {
 const SRC_SHAPES = "storm-shapes", SRC_LINES = "storm-lines", SRC_DOTS = "storm-dots", SRC_MARKS = "storm-marks";
 export const STORM_FILL = "storm-fill";
 const LAYER_IDS = ["storm-fill", "storm-fc-outline", "storm-line-casing", "storm-line", "storm-line-fc",
-  "storm-outline-casing", "storm-outline", "storm-dot", "storm-join-ring", "storm-join", "storm-join-label", "storm-mark",
-  "storm-mark-label"];
+  "storm-outline-casing", "storm-outline", "storm-dot", "storm-join-ring", "storm-join", "storm-mark", "storm-mark-label"];
 const MAX_CACHE = 200;
 const STEP_MS = TRACK_STEP_MIN * 60e3;
 // tracks.json is about 2.5 MB gzipped on a busy day, so it's read when a frame needs it and not much more:
@@ -202,7 +205,21 @@ function images(map: maplibregl.Map) {
     g.stroke();
   });
   if (!map.hasImage("storm-diamond")) map.addImage("storm-diamond", diamond(OUTLINE), { pixelRatio: 2 });
-  if (!map.hasImage("storm-diamond-pop")) map.addImage("storm-diamond-pop", diamond(SELECTED), { pixelRatio: 2 });
+  // Dec 13: a merger red, a split blue, filled, with a paper rim and a hairline of ink around it
+  const filled = (fill: string) => make(28, 28, (g) => {
+    g.beginPath(); g.moveTo(14, 3.5); g.lineTo(24.5, 14); g.lineTo(14, 24.5); g.lineTo(3.5, 14); g.closePath();
+    g.lineJoin = "round";
+    g.strokeStyle = "rgba(46,36,29,0.5)";
+    g.lineWidth = 6.2;
+    g.stroke();
+    g.strokeStyle = CASING;
+    g.lineWidth = 4.4;
+    g.stroke();
+    g.fillStyle = fill;
+    g.fill();
+  });
+  if (!map.hasImage("storm-merge")) map.addImage("storm-merge", filled(MERGE), { pixelRatio: 2 });
+  if (!map.hasImage("storm-split")) map.addImage("storm-split", filled(SPLIT), { pixelRatio: 2 });
 }
 
 const curve = (stops: [number, number | string][], input: unknown) =>
@@ -277,6 +294,7 @@ export class StormLayer {
         top ? undefined : before);
     const young = ["==", ["get", "young"], true] as maplibregl.ExpressionSpecification;
     const role = ["coalesce", ["get", "role"], ""] as maplibregl.ExpressionSpecification;
+    const op = ["coalesce", ["get", "op"], 1] as maplibregl.ExpressionSpecification;    // a track on its way out (Dec 13)
     // tappable storms (nothing drawn: a fill the eye can't see still answers a tap)
     add({ id: "storm-fill", type: "fill", source: SRC_SHAPES, filter: ["==", ["get", "kind"], "storm"],
       paint: { "fill-color": OUTLINE, "fill-opacity": 0.001 } });
@@ -285,13 +303,14 @@ export class StormLayer {
         "line-dasharray": [2.2, 1.6], "line-opacity": ["match", ["get", "lead"], 30, 0.85, 0.7] } });
     add({ id: "storm-line-casing", type: "line", source: SRC_LINES, layout: { "line-cap": "round", "line-join": "round" },
       paint: { "line-color": CASING, "line-width": ["match", role, "main", 5.4, "branch", 3.4, 4.4],
-        "line-opacity": ["*", haloByTime, ["case", young, 0.5, 1]] } });
+        "line-opacity": ["*", haloByTime, ["case", young, 0.5, 1], op] } });
     add({ id: "storm-line", type: "line", source: SRC_LINES, filter: ["!=", ["get", "fc"], true],
       layout: { "line-cap": "round", "line-join": "round" },
       paint: { "line-color": colorByTime, "line-width": ["match", role, "main", 2.8, "branch", 1.4, 2.2],
-        "line-opacity": ["*", fadeByTime, ["case", young, 0.4, ["==", role, "branch"], 0.8, 1]] } });
+        "line-opacity": ["*", fadeByTime, ["case", young, 0.4, ["==", role, "branch"], 0.8, 1], op] } });
     add({ id: "storm-line-fc", type: "line", source: SRC_LINES, filter: ["==", ["get", "fc"], true],
-      paint: { "line-color": colorByTime, "line-width": 2.2, "line-dasharray": [1.6, 1.4], "line-opacity": fadeByTime } });
+      paint: { "line-color": colorByTime, "line-width": ["match", role, "branch", 1.5, 2.2], "line-dasharray": [1.6, 1.4],
+        "line-opacity": ["*", fadeByTime, ["match", role, "branch", 0.6, 1]] } });
     add({ id: "storm-outline-casing", type: "line", source: SRC_SHAPES, filter: ["==", ["get", "kind"], "storm"],
       paint: { "line-color": CASING, "line-width": ["case", young, 2.6, 3.6], "line-opacity": ["case", young, 0.45, 0.85] } });
     add({ id: "storm-outline", type: "line", source: SRC_SHAPES, filter: ["==", ["get", "kind"], "storm"],
@@ -300,20 +319,19 @@ export class StormLayer {
     add({ id: "storm-dot", type: "circle", source: SRC_DOTS,
       paint: { "circle-radius": ["case", young, 2.2, 3.2], "circle-color": TIME_STOPS[3][1], "circle-stroke-color": CASING,
         "circle-stroke-width": 1.2, "circle-opacity": ["case", young, 0.45, 1], "circle-stroke-opacity": ["case", young, 0.45, 1] } });
-    // a merger or split: a diamond; just after it happens (Dec 13), larger and red, with a ring and its name
+    // a merger or split: a diamond. The Dec 13 round: a merger red and a split blue, larger with a ring
+    // just after it happens (no name: Ian, on a big family, it hid too much), fading out off the line
     const pop = ["coalesce", ["get", "pop"], 0] as maplibregl.ExpressionSpecification;
+    const merge = ["==", ["get", "merge"], true] as maplibregl.ExpressionSpecification;
+    const fade = ["coalesce", ["get", "fade"], 1] as maplibregl.ExpressionSpecification;
     add({ id: "storm-join-ring", type: "circle", source: SRC_MARKS, filter: ["all", ["==", ["get", "kind"], "join"], [">", pop, 0]],
       paint: { "circle-radius": ["interpolate", ["linear"], pop, 0, 22, 1, 7], "circle-color": "rgba(0,0,0,0)",
-        "circle-stroke-color": SELECTED, "circle-stroke-width": 2, "circle-stroke-opacity": ["*", 0.9, pop] } }, true);
+        "circle-stroke-color": ["case", merge, MERGE, SPLIT], "circle-stroke-width": 2, "circle-stroke-opacity": ["*", 0.9, pop] } }, true);
     add({ id: "storm-join", type: "symbol", source: SRC_MARKS, filter: ["==", ["get", "kind"], "join"],
-      layout: { "icon-image": ["case", [">", pop, 0], "storm-diamond-pop", "storm-diamond"],
+      layout: { "icon-image": ["case", merge, "storm-merge", ["==", ["get", "merge"], false], "storm-split", "storm-diamond"],
         "icon-size": ["interpolate", ["linear"], pop, 0, 1, 1, 1.6], "icon-allow-overlap": true, "icon-ignore-placement": true,
-        "symbol-sort-key": pop } }, true);
-    add({ id: "storm-join-label", type: "symbol", source: SRC_MARKS, filter: ["all", ["==", ["get", "kind"], "join"], [">", pop, 0]],
-      layout: { "text-field": ["get", "what"], "text-font": ["literal", [FONT.medium]], "text-size": 12, "text-anchor": "top",
-        "text-offset": [0, 1.0], "text-allow-overlap": true, "text-ignore-placement": true },
-      paint: { "text-color": SELECTED, "text-halo-color": CASING, "text-halo-width": 2,
-        "text-opacity": ["interpolate", ["linear"], pop, 0, 0, 0.3, 1] } }, true);
+        "symbol-sort-key": ["+", pop, fade] },
+      paint: { "icon-opacity": fade } }, true);
     add({ id: "storm-mark", type: "circle", source: SRC_MARKS, filter: ["==", ["get", "kind"], "hour"],
       paint: { "circle-radius": 4, "circle-color": CASING, "circle-stroke-color": colorByTime, "circle-stroke-width": 2.2,
         "circle-opacity": ["get", "fade"], "circle-stroke-opacity": ["get", "fade"] } }, true);
@@ -559,12 +577,15 @@ export class StormLayer {
       if (p.kind !== "storm" || !shown.has(p.id)) continue;
       const young = (p.family_age_min ?? 0) < YOUNG_MIN;
       if (young) youngFam.add(p.family);
-      const sel = this.next && members && this.statsMode === "family" ? true : focus?.id === p.id;   // the storms the numbers count
+      // red: the storm the numbers are for (Dec 13, second look: in the whole family's view too, its
+      // other storms plain, since Ian found 20 red outlines too much; they're the only storms drawn)
+      const sel = focus?.id === p.id;
       shapes.push({ type: "Feature", geometry: ft.geometry as Geometry,
         properties: { kind: "storm", id: p.id, fam: p.family, young, sel } });
       dots.push(pointFeature([p.lon, p.lat], { fam: p.family, young }));
       // ahead: the forecast (D40, D41), for families seen 10 min or more (G3): a dashed line for every
-      // storm, and its outlines only for a tapped family (Ian, Dec 9)
+      // storm, and its outlines only for a tapped family (Ian, Dec 9); since Dec 13's second look, only
+      // for the storm its numbers are for
       const fcs = forecasts.get(p.id);
       if (!young && fcs) {
         let prev: Position = [p.lon, p.lat], prevLead = 0;
@@ -572,29 +593,36 @@ export class StormLayer {
         for (const lead of [...fcs.keys()].sort((a, b) => a - b)) {
           if (lead > AHEAD_MIN) break;
           const ring = fcs.get(lead)!;
-          if (members) shapes.push({ type: "Feature", geometry: { type: "Polygon", coordinates: [ring] }, properties: { kind: "fc", id: p.id, fam: p.family, lead } });
+          if (members && (!this.next || p.id === focus?.id)) {
+            shapes.push({ type: "Feature", geometry: { type: "Polygon", coordinates: [ring] }, properties: { kind: "fc", id: p.id, fam: p.family, lead } });
+          }
           const c = centroid(ring);
-          lines.push(lineFeature(prev, c, { dt: (prevLead + lead) / 2, fam: p.family, young: false, fc: true }));
+          // Dec 13, second look: in a tapped family, the other storms' forecasts lighter
+          lines.push(lineFeature(prev, c, { dt: (prevLead + lead) / 2, fam: p.family, young: false, fc: true,
+            ...(this.next && members && p.id !== focus?.id ? { role: "branch" } : {}) }));
           path.push([c[0], c[1], T + lead * 60e3]);
           prev = c; prevLead = lead;
         }
         fcPaths.set(p.id, path);
       }
     }
-    const segs = (pts: Pt[], fam: string, role: Role = undefined) => {
+    const segs = (pts: Pt[], fam: string, role: Role = undefined, op = 1) => {
       for (let i = 1; i < pts.length; i++) {
         const dt = ((pts[i - 1][2] + pts[i][2]) / 2 - T) / 60e3;
-        lines.push(lineFeature([pts[i - 1][0], pts[i - 1][1]], [pts[i][0], pts[i][1]], { dt, fam, young: youngFam.has(fam), fc: false, role }));
+        lines.push(lineFeature([pts[i - 1][0], pts[i - 1][1]], [pts[i][0], pts[i][1]],
+          { dt, fam, young: youngFam.has(fam), fc: false, role, ...(op < 1 ? { op } : {}) }));
       }
     };
     const simple = (pts: Pt[]) => (still ? resample(pts, STEP_MS) : pts);
-    if (members) {
+    if (members && doc && this.next) {
+      // ---------------------------------------------------------------- a tapped family, the Dec 13 round
+      this.drawFamily(doc, members, main, storms, focus, T, mode, hourTracks, fcPaths, segs, simple, marks);
+    } else if (members) {
       // ---------------------------------------------------------------- a tapped family, whole
       if (doc) {
         const entries = doc.tracks;
         const famOf = (g: string) => entries[g]?.f ?? g;
         const docT = Date.parse(doc.time);
-        const joinSeen = new Set<string>();
         for (const g of members) {
           if (!entries[g]) continue;
           let own = this.pts(doc, g);
@@ -604,28 +632,14 @@ export class StormLayer {
           const role: Role = mainSet.has(g) ? "main" : "branch";
           segs(simple(own), famOf(g), role);
           let joined = false;
-          const parents: Pt[] = [];
           for (const q of entries[g].p ?? []) {      // joined to its parents' last points: a merger or split
             const pp = entries[q] ? this.pts(doc, q) : [];
             if (!pp.length || !own.length) continue;
             const onMain = role === "main" && mainSet.has(q) && main.indexOf(q) === main.indexOf(g) - 1;
             segs([pp[pp.length - 1], own[0]], famOf(g), onMain ? "main" : "branch");
             joined = true;
-            parents.push(pp[pp.length - 1]);
           }
-          if (joined && !this.next) marks.push(pointFeature([own[0][0], own[0][1]], { kind: "join", dt: (own[0][2] - T) / 60e3 }));
-          else if (joined && own[0][2] <= T + 1e3) {
-            // Dec 13: only once it has happened, popping up at first. A merger where the storms met; a
-            // split where the storm divided (its children's marks there are one mark)
-            const merger = parents.length > 1, at = merger ? own[0] : parents[0];
-            const key = `${merger ? "m" : "s"}${Math.round(at[2] / 1000)}|${at[0].toFixed(3)}|${at[1].toFixed(3)}`;
-            if (!joinSeen.has(key)) {
-              joinSeen.add(key);
-              const age = (T - own[0][2]) / 60e3;
-              marks.push(pointFeature([at[0], at[1]], { kind: "join", dt: (own[0][2] - T) / 60e3,
-                pop: age >= -0.1 && age < POP_MIN ? 1 - Math.max(0, age) / POP_MIN : 0, what: merger ? "Merger" : "Split" }));
-            }
-          }
+          if (joined) marks.push(pointFeature([own[0][0], own[0][1]], { kind: "join", dt: (own[0][2] - T) / 60e3 }));
         }
         // tracks new since the copy was written: their hour of track
         for (const s of storms) if (!entries[s.id] && hourTracks.has(s.id)) segs(simple(hourTracks.get(s.id)!), s.family, s.id === focus?.id ? "main" : "branch");
@@ -646,8 +660,7 @@ export class StormLayer {
             if (q) marks.push(this.mark(q, T, true));
           }
         }
-        if (this.next && this.statsMode === "family") this.updateFamilySeries(doc, members, storms, T);
-        else this.updateSeries(doc, main, members, focus && (!doc.tracks[focus.id] || main[main.length - 1] === focus.id) ? focus : null, T);
+        this.updateSeries(doc, main, members, focus && (!doc.tracks[focus.id] || main[main.length - 1] === focus.id) ? focus : null, T);
       } else {
         // no tracks file yet: each storm's hour of track
         for (const s of storms) if (hourTracks.has(s.id)) segs(simple(hourTracks.get(s.id)!), s.family, s.id === focus?.id ? "main" : "branch");
@@ -710,6 +723,142 @@ export class StormLayer {
   }
 
   /**
+   * A tapped family in the Dec 13 round (map.yaml's next). Ian, on a 13.5 hr family: busier than
+   * before, not clearer. So each view draws what its numbers count, and nothing more than an hour
+   * ahead (the legend's +1 hr):
+   * - its own line: the main line bold, its whole past; and only the tracks that merged into it or
+   *   split off it, each one's hour before a merger or after a split, shown for the hour after it
+   *   happens and fading over that hour's last 15 min (JOIN_KEEP_MIN);
+   * - the whole family (Include splits): the main line the same, and every other track of the family
+   *   over the last 3 hr (the legend's −3 hr).
+   * Mergers red and splits blue, popping up as they happen. On the line they stay; off it (the whole
+   * family) they go after an hour, as those tracks do.
+   */
+  private drawFamily(doc: TrackDoc, members: Set<string>, main: string[], storms: StormProps[], focus: StormProps | null, T: number,
+    mode: StormMode, hourTracks: Map<string, Pt[]>, fcPaths: Map<string, Pt[]>,
+    segs: (pts: Pt[], fam: string, role?: Role, op?: number) => void, simple: (pts: Pt[]) => Pt[], marks: Feature[]) {
+    const entries = doc.tracks;
+    const famOf = (g: string) => entries[g]?.f ?? g;
+    const docT = Date.parse(doc.time);
+    const family = this.statsMode === "family";
+    const ahead = T + AHEAD_MIN * 60e3 + 1e3;
+    const since = family ? T - PAST_MIN * 60e3 - 1e3 : -Infinity;
+    const keep = JOIN_KEEP_MIN * 60e3;
+    /** A track's points; past the tracks file's end, the minutes since from its storm's hour of track. */
+    const own = (g: string): Pt[] => {
+      const pts = this.pts(doc, g);
+      const tail = docT < T - 30e3 ? (hourTracks.get(g) ?? []).filter((q) => q[2] > docT + 1e3) : [];
+      return tail.length ? [...pts, ...tail] : pts;
+    };
+    const within = (pts: Pt[], a: number, b: number) => pts.filter((q) => q[2] >= a && q[2] <= b);
+    const inDoc = (ids: string[] | undefined) => (ids ?? []).filter((q) => entries[q] && this.pts(doc, q).length);
+    /** What's left of a merger or split off the line (and of its tracks): fading over its hour's last 15 min. */
+    const left = (te: number) => Math.max(0, Math.min(1, (te + keep - T) / (15 * 60e3)));
+
+    // the main line: its whole past, and an hour ahead
+    for (let i = 0; i < main.length; i++) {
+      const pts = own(main[i]);
+      if (!pts.length) continue;
+      if (i > 0) {
+        const pp = this.pts(doc, main[i - 1]);
+        if (pp.length && pts[0][2] <= ahead) segs([pp[pp.length - 1], pts[0]], famOf(main[i]), "main");
+      }
+      segs(simple(within(pts, -Infinity, ahead)), famOf(main[i]), "main");
+    }
+
+    // the mergers and splits that have happened: where (a merger where its storms met, a split where its
+    // storm divided: its children's marks are one), when, and whether on the line
+    interface Ev { at: Pt; te: number; merge: boolean; line: boolean }
+    const events = new Map<string, Ev>();
+    const event = (g: string, ps: string[], line: boolean) => {
+      const pts = own(g);
+      if (!pts.length || !ps.length || pts[0][2] > T + 1e3) return;
+      const merge = ps.length > 1;
+      const pp = this.pts(doc, ps[0]);
+      const at = merge ? pts[0] : pp[pp.length - 1];
+      const key = `${merge ? "m" : "s"}${Math.round(pts[0][2] / 1000)}|${at[0].toFixed(3)}|${at[1].toFixed(3)}`;
+      const e = events.get(key);
+      if (e) e.line ||= line;
+      else events.set(key, { at, te: pts[0][2], merge, line });
+    };
+
+    if (!family) {
+      // its own line's mergers and splits, and for an hour the tracks that came in or went off at each
+      for (let i = 1; i < main.length; i++) {
+        const g = main[i], ps = inDoc(entries[g]?.p), pts = own(g);
+        if (!pts.length || !ps.length) continue;
+        const te = pts[0][2];
+        event(g, ps, true);
+        if (te > T + 1e3 || T - te > keep) continue;
+        const op = left(te);
+        for (const q of ps) {                                   // merged in: its hour before
+          if (q === main[i - 1]) continue;
+          const qq = this.pts(doc, q);
+          segs(simple(within(qq, te - keep, te)), famOf(q), "branch", op);
+          segs([qq[qq.length - 1], pts[0]], famOf(g), "branch", op);
+        }
+        const pp = this.pts(doc, main[i - 1]);
+        for (const c of inDoc(entries[main[i - 1]]?.c)) {      // split off: its hour after
+          const cc = c === g ? [] : own(c);
+          if (!cc.length || !pp.length || cc[0][2] > ahead) continue;
+          segs([pp[pp.length - 1], cc[0]], famOf(c), "branch", op);
+          segs(simple(within(cc, te - 1e3, Math.min(te + keep, ahead))), famOf(c), "branch", op);
+        }
+      }
+      // past the tracks file's end, the line's storm new since then: its hour of track
+      if (focus && !entries[focus.id] && hourTracks.has(focus.id)) segs(simple(hourTracks.get(focus.id)!), focus.family, "main");
+    } else {
+      // the whole family: every other track over the last 3 hr, and all its mergers and splits
+      for (const g of members) {
+        if (!entries[g]) continue;
+        const pts = own(g), ps = inDoc(entries[g].p), i = main.indexOf(g);
+        event(g, ps, i > 0 && ps.includes(main[i - 1]));
+        if (!pts.length) continue;
+        if (pts[0][2] >= since && pts[0][2] <= ahead) {
+          for (const q of ps) {
+            if (i > 0 && q === main[i - 1]) continue;           // the line's own, drawn above
+            const qq = this.pts(doc, q);
+            segs([qq[qq.length - 1], pts[0]], famOf(g), "branch");
+          }
+        }
+        if (i < 0) segs(simple(within(pts, since, ahead)), famOf(g), "branch");
+      }
+      // tracks new since the tracks file was written: their hour of track
+      for (const s of storms) {
+        if (!entries[s.id] && hourTracks.has(s.id)) segs(simple(hourTracks.get(s.id)!), s.family, s.id === focus?.id ? "main" : "branch");
+      }
+    }
+    for (const e of events.values()) {
+      const age = (T - e.te) / 60e3;
+      const fade = e.line ? 1 : left(e.te);
+      if (fade <= 0) continue;
+      marks.push(pointFeature([e.at[0], e.at[1]], { kind: "join", dt: -age, merge: e.merge, fade,
+        pop: age >= -0.1 && age < POP_MIN ? 1 - Math.max(0, age) / POP_MIN : 0 }));
+    }
+
+    // the hour marks along the main line to an hour ahead, and at the newest scan the next whole hour on
+    // the forecast path
+    const line: Pt[] = main.flatMap((g) => this.pts(doc, g));
+    const focusTail = focus && docT < T - 30e3 ? (hourTracks.get(focus.id) ?? []).filter((q) => q[2] > docT + 1e3) : [];
+    if (focusTail.length && main[main.length - 1] === focus?.id) line.push(...focusTail);
+    if (line.length > 1) {
+      for (let h = Math.ceil(line[0][2] / 3600e3) * 3600e3; h <= Math.min(line[line.length - 1][2], ahead); h += 3600e3) {
+        const q = along(line, h);
+        if (q) marks.push(this.mark(q, T, false));
+      }
+    }
+    const path = mode === "latest" && focus ? fcPaths.get(focus.id) : undefined;
+    if (path && path.length > 1) {
+      for (let h = Math.floor(T / 3600e3) * 3600e3 + 3600e3; h <= path[path.length - 1][2]; h += 3600e3) {
+        const q = along(path, h);
+        if (q) marks.push(this.mark(q, T, true));
+      }
+    }
+    if (family) this.updateFamilySeries(doc, members, main, storms, T);
+    else this.updateSeries(doc, main, members, focus && (!doc.tracks[focus.id] || main[main.length - 1] === focus.id) ? focus : null, T);
+  }
+
+  /**
    * The storm on the tapped storm's main line in this scan: the line's own track, or the tapped track;
    * past the tracks file's end (a copy a few scans behind), a storm new since then that carries on from
    * the line's last position (within 25 km). Null when the line has no storm now.
@@ -762,11 +911,11 @@ export class StormLayer {
   }
 
   /** "Include splits" (Dec 13): the whole family added up at every scan, and the scan on screen past the file's end. */
-  private updateFamilySeries(doc: TrackDoc, members: Set<string>, now: StormProps[], T: number) {
-    const key = `${doc.time}|${[...members].sort().join(",")}|${this.selected?.fam}|family`;
+  private updateFamilySeries(doc: TrackDoc, members: Set<string>, main: string[], now: StormProps[], T: number) {
+    const key = `${doc.time}|${[...members].sort().join(",")}|${main.join(",")}|${this.selected?.fam}|family`;
     if (key !== this.seriesKey) {
       this.seriesKey = key;
-      this.baseSeries = this.buildFamilySeries(doc, members);
+      this.baseSeries = this.buildFamilySeries(doc, members, main);
     }
     this.extend(now.length ? { ...addUp(now.map(propsValues)), n: now.length } : null, T);
   }
@@ -779,8 +928,19 @@ export class StormLayer {
     if (this.series && this.series !== base && this.series.t[this.series.t.length - 1] === T && this.liveBase === base) return;
     const v: Record<string, (number | null)[]> = {};
     for (const k of Object.keys(base.v)) v[k] = [...base.v[k], val[k] ?? null];
-    this.series = { t: [...base.t, T], v, joins: base.joins };
+    this.series = { t: [...base.t, T], v, joins: base.joins, ...(base.events ? { events: base.events } : {}) };
     this.liveBase = base;
+  }
+
+  /** The mergers and splits along the main line (Dec 13: red and blue on the charts): when, and which. */
+  private lineEvents(doc: TrackDoc, main: string[]): { t: number; merge: boolean }[] {
+    const out: { t: number; merge: boolean }[] = [];
+    for (let i = 1; i < main.length; i++) {
+      const ps = (doc.tracks[main[i]]?.p ?? []).filter((q) => doc.tracks[q]);
+      const r = this.rows(doc, main[i]);
+      if (ps.length && r.length) out.push({ t: r[0][2], merge: ps.length > 1 });
+    }
+    return out;
   }
 
   /** A file's columns by the panel's keys (stormstats.ts), -1 where the file hasn't one. */
@@ -819,9 +979,14 @@ export class StormLayer {
         v.dir.push(m.dir);
       }
     }
-    // the ticks: the family's mergers and splits; since Dec 13, those on its line (where its numbers can step)
+    // the ticks: the family's mergers and splits; since Dec 13, those on its line (where its numbers can
+    // step), which and when
+    if (this.next) {
+      const events = this.lineEvents(doc, main);
+      return { t, v, joins: [...new Set(events.map((e) => e.t))], events };
+    }
     const joins: number[] = [];
-    for (const g of this.next ? main : members) {
+    for (const g of members) {
       const e = doc.tracks[g];
       const r = e ? this.rows(doc, g) : [];
       if (e?.p?.some((q) => doc.tracks[q]) && r.length) joins.push(r[0][2]);
@@ -829,16 +994,17 @@ export class StormLayer {
     return { t, v, joins: [...new Set(joins)].sort((a, b) => a - b) };
   }
 
-  /** The whole family at every scan, added up (stormstats.addUp), with every merger and split as a tick. */
-  private buildFamilySeries(doc: TrackDoc, members: Set<string>): Series {
+  /**
+   * The whole family at every scan, added up (stormstats.addUp). Its marks: the mergers and splits of
+   * the tapped storm's line (Dec 13, second look: all of the family's made a barcode of a big one).
+   */
+  private buildFamilySeries(doc: TrackDoc, members: Set<string>, main: string[]): Series {
     const cols = this.cols(doc);
     const at = new Map<number, Values[]>();
-    const joins: number[] = [];
     for (const g of members) {
       const e = doc.tracks[g];
       if (!e) continue;
       const r = this.rows(doc, g);
-      if (e.p?.some((q) => doc.tracks[q]) && r.length) joins.push(r[0][2]);
       for (let i = 0; i < r.length; i++) {
         const val: Values = {};
         for (const [k, j] of Object.entries(cols)) val[k] = j >= 0 && r[i][j] != null ? r[i][j] : null;
@@ -856,7 +1022,8 @@ export class StormLayer {
       const sum = addUp(at.get(x)!);
       for (const k of keys) v[k].push(sum[k] ?? null);
     }
-    return { t, v, joins: [...new Set(joins)].sort((a, b) => a - b) };
+    const events = this.lineEvents(doc, main);
+    return { t, v, joins: [...new Set(events.map((e) => e.t))], events };
   }
 
   // -------------------------------------------------------------- tapping a storm

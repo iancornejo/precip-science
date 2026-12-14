@@ -801,7 +801,7 @@ function scheduleSummary() {
 function renderLegend() {
   if (isStorms(state.layer)) {                             // S12: a time legend (no reflectivity bar: Ian, Dec 6)
     ui.legend.dataset.kind = "storms";
-    ui.legend.innerHTML = stormLegendHtml(LAYERS.storms.title, LAYERS.storms.short, LAYERS.storms.page, !!storms?.selected)
+    ui.legend.innerHTML = stormLegendHtml(LAYERS.storms.title, LAYERS.storms.short, LAYERS.storms.page, !!storms?.selected, nextOn)
       + (radars?.legendHtml() ?? "");
     return;
   }
