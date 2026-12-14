@@ -40,10 +40,15 @@ export class FrameStore {
       for (const f of entry.frames) {
         list.set(f.key, { t: Date.parse(f.t), url: new URL(f.key, base).href, bytes: f.bytes });
       }
-      if (prune) {                  // the catalog is complete: drop frames it no longer lists
+      if (prune) {
+        // the catalog is complete up to its newest frame: drop the ones it no longer lists, which the
+        // pipeline has since thinned (older than 6 hr, one per 6 min: D29) or removed (48 hr). Until
+        // Dec 13 only those older than its oldest went, so a page left open kept thinned frames, and a
+        // storm's life played back past 6 hr blanked out on them (Ian)
         const keep = new Set(entry.frames.map((f) => f.key));
-        const oldest = entry.frames.length ? Date.parse(entry.frames[0].t) : Infinity;
-        for (const [k, f] of list) if (!keep.has(k) && f.t < oldest) list.delete(k);
+        let newest = -Infinity;
+        for (const f of entry.frames) newest = Math.max(newest, Date.parse(f.t));
+        for (const [k, f] of list) if (!keep.has(k) && f.t <= newest) list.delete(k);
       }
     }
   }
@@ -103,6 +108,12 @@ export class FrameStore {
     let best: Frame | undefined;
     for (const f of this.all(layer)) if (f.t <= t + 3 * 60e3) best = f;
     return best && t - best.t <= maxMin * 60e3 ? best : undefined;
+  }
+
+  /** A frame whose file has gone since a list named it (a 404): forget it. */
+  forget(layer: LayerId, f: Frame) {
+    const list = this.lists.get(layer);
+    if (list) for (const [k, g] of list) if (g.url === f.url) list.delete(k);
   }
 
   /** The frame nearest to `t` within `tolMin` minutes, if any. */

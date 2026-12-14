@@ -755,17 +755,44 @@ function stormMode(): StormMode {
 /**
  * Show a frame of the layer on screen. The storm layer's frames are its storm files: their storms are
  * drawn over the composite at the same time (D27's 2-min frames; older than 6 hr, the nearest one).
+ * A frame whose file has gone leaves the image on screen as it is (Ian, Dec 13: hold, don't blank).
  */
 async function present(f: Frame, fadeMs: number, mode: StormMode): Promise<boolean> {
   if (!isStorms(state.layer)) {
+    if (!(await online(f, state.layer))) return false;
     await ensureRadar(f);
     return display(f, state.layer, fadeMs);
   }
-  const r = store.nearest("composite", f.t, 4);
   const drawn = storms!.show(f, mode);
-  if (r) await ensureRadar(r);
+  const r = state.stormEcho === "off" ? store.nearest("composite", f.t, 4) : await underStorms(f.t);
+  if (r) await ensureRadar(r).catch(() => {});
   await drawn;
   return r && state.stormEcho !== "off" ? display(r, "composite", fadeMs) : true;   // off: no reflectivity to load
+}
+
+/**
+ * Whether a frame's file is still online. The pipeline thins frames older than 6 hr to one per 6 min
+ * (D29) and removes them at 48 hr, so a list read earlier can name a file that's gone; one that answers
+ * 404 is forgotten. Its header is the first thing its tiles need, so this costs nothing extra.
+ */
+async function online(f: Frame, layer: LayerId): Promise<boolean> {
+  try {
+    await reader(f.url).getHeader();
+    return true;
+  } catch (e) {
+    if (/^(403|404|410) for /.test(e instanceof Error ? e.message : String(e))) store.forget(layer, f);
+    return false;
+  }
+}
+
+/** The composite under the storms at `t`: the nearest one still online within 4 min, if any. */
+async function underStorms(t: number): Promise<Frame | undefined> {
+  for (let k = 0; k < 4; k++) {
+    const c = store.nearest("composite", t, 4);
+    if (!c || (await online(c, "composite"))) return c;
+    if (store.nearest("composite", t, 4) === c) return undefined;    // a network error, not gone: hold
+  }
+  return undefined;
 }
 
 // ---------------------------------------------------------------- summary, legend, panel
@@ -935,10 +962,13 @@ function zoomForTiles(): number {
 
 async function prefetch(frames: Frame[]) {
   if (!state.grid) return;
+  const layer = isStorms(state.layer) ? "composite" : state.layer;
   if (isStorms(state.layer)) {                             // the storm files, and the composites under them
     storms!.prefetch(frames);
     frames = state.stormEcho === "off" ? []                // no reflectivity on screen, none to load
-      : frames.map((f) => store.nearest("composite", f.t, 4)).filter((f): f is Frame => !!f);
+      : [...new Set((await Promise.all(frames.map((f) => underStorms(f.t)))).filter((f): f is Frame => !!f))];
+  } else {                                                 // the ones still online (gone ones forgotten)
+    frames = (await Promise.all(frames.map(async (f) => ((await online(f, layer)) ? f : null)))).filter((f): f is Frame => !!f);
   }
   const z = zoomForTiles();
   const b = map.getBounds();

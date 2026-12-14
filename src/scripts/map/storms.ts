@@ -499,6 +499,9 @@ export class StormLayer {
     const gj = await this.file(f);
     if (gen !== this.gen) return;
     if (!gj) {
+      // a storm file that won't load (gone at 48 hr, or the network): while playing, the scan on screen
+      // holds (Ian, Dec 13: hold, don't blank); stopped there, it shows there's nothing
+      if (mode === "play" && this.shown) return;
       this.setData(empty(), empty(), empty(), empty());
       this.shown = { f, mode, source: "none", storms: [], members: null, focus: null, main: [], values: null };
       this.renderPanel();
