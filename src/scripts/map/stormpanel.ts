@@ -4,43 +4,26 @@
 // track, back through its largest parents and on through its largest children; storms.ts); dashed
 // ticks mark when its family merged or split. Charts are Observable Plot (D43), loaded the first
 // time one opens, so the map itself stays light. Which charts are open is remembered in this browser.
+//
+// The Dec 13 round (map.yaml's next): the numbers are the tapped storm's own line's, or with "Include
+// splits" its whole family added up (stormstats.ts), and precipitation type replaces the echo types.
 import type * as PlotNS from "@observablehq/plot";
 
-import { OUTLINE, SELECTED, YOUNG_MIN } from "./stormstyle";
+import { OUTLINE, YOUNG_MIN } from "./stormstyle";
 import type { StormProps } from "./storms";
+import { hasValue as has, PT, statList, TYPES, type Stat, type StatsMode, type Values } from "./stormstats";
 import { vscroll } from "./vscroll";
 
 /** Scan times (ms) along the main line, its numbers at each, and the family's merger and split times. */
 export interface Series { t: number[]; v: Record<string, (number | null)[]>; joins: number[] }
 
-interface PanelState { fam: string; focus: StormProps | null; n: number; T: number; series: Series | null; playing: boolean }
-
-type Line = { k: string; label: string; color: string; dash?: string };
-interface Stat {
-  key: string;
-  label: string;
-  value: (s: StormProps) => string | null;
-  lines?: Line[];
-  unit?: string;
-  domain?: [number, number];
-  /** The y axis spans at least this much, so a steady number reads as steady. */
-  span?: number;
-  stack?: boolean;
-}
+interface PanelState { fam: string; focus: StormProps | null; n: number; T: number; series: Series | null; playing: boolean;
+  values: Values | null; mode: StatsMode }
 
 const MUTED = "#6E6259";
-const TYPES = [                                       // echo types in the site's Art glass colors
-  { k: "fc", label: "convective", color: "#A42B22" },
-  { k: "fm", label: "mixed", color: "#A6C1B7" },
-  { k: "fs", label: "stratiform", color: "#4F6FC5" },
-];
 const OPEN_KEY = "precip-map-storm-charts";
 
-const has = (v: number | null | undefined): v is number => typeof v === "number" && Number.isFinite(v);
-const fmt = (v: number, d: number) => { const s = Math.abs(v).toFixed(d); return v < 0 && Number(s) !== 0 ? `−${s}` : s; };
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
-const COMPASS = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"];
-const compass = (deg: number) => COMPASS[Math.round((((deg % 360) + 360) % 360) / 22.5) % 16];
 const hhmm = (t: number) => new Date(t).toISOString().slice(11, 16);
 function duration(min: number): string {
   if (min < 60) return `${Math.round(min)} min`;
@@ -48,32 +31,19 @@ function duration(min: number): string {
   return m ? `${h} hr ${m} min` : `${h} hr`;
 }
 
-const STATS: Stat[] = [
-  { key: "moving", label: "Moving", unit: "km/hr",
-    value: (s) => (has(s.speed_kmh) ? (s.speed_kmh >= 1 ? `${compass(s.direction_deg ?? 0)} at ${Math.round(s.speed_kmh)} km/hr` : "Nearly still") : null),
-    lines: [{ k: "speed", label: "speed", color: OUTLINE }] },
-  { key: "area", label: "Area", unit: "km²",
-    value: (s) => (has(s.area_km2) ? `${Math.round(s.area_km2).toLocaleString("en-US")} km²` : null),
-    lines: [{ k: "area", label: "area", color: OUTLINE }, { k: "core", label: "core", color: SELECTED, dash: "3,2" }] },
-  { key: "zh", label: "Max Z<sub>h</sub>", unit: "dBZ", span: 15,
-    value: (s) => (has(s.max_zh_dbz) ? `${fmt(s.max_zh_dbz, 1)} dBZ` : null),
-    lines: [{ k: "zh", label: "max", color: OUTLINE }] },
-  { key: "top", label: "Echo top", unit: "km", span: 5,
-    value: (s) => (has(s.max_top18_km) ? `${fmt(s.max_top18_km, 1)} km <span class="muted">(18 dBZ)</span>` : null),
-    lines: [{ k: "top", label: "highest 18 dBZ", color: OUTLINE }] },
-  { key: "cv", label: "C<sub>v</sub>", domain: [0, 1],
-    value: (s) => (has(s.mean_cv) ? `${s.mean_cv.toFixed(2)} mean${has(s.max_cv) ? `, ${s.max_cv.toFixed(2)} max` : ""}` : null),
-    lines: [{ k: "cv", label: "mean", color: OUTLINE }, { k: "cvx", label: "max", color: SELECTED }] },
-  { key: "rain", label: "Rain rate", unit: "mm/hr",
-    value: (s) => (has(s.mean_pr_mmh) ? `${fmt(s.mean_pr_mmh, 1)} mm/hr mean${has(s.max_pr_mmh) ? `, ${fmt(s.max_pr_mmh, 0)} max` : ""}` : null),
-    lines: [{ k: "pr", label: "mean", color: OUTLINE }, { k: "prx", label: "max", color: SELECTED }] },
-  { key: "types", label: "Echo types", stack: true, domain: [0, 1],
-    value: (s) => {
-      const t = ([["convective", s.frac_convective], ["mixed", s.frac_mixed], ["stratiform", s.frac_stratiform]] as [string, number | undefined][])
-        .filter(([, v]) => has(v) && v >= 0.005).map(([k, v]) => `${Math.round(100 * v!)} % ${k}`).join(", ");
-      return t || null;
-    } },
-];
+/** One time's shares for a 100 % chart: each class's share of their sum (rounding leaves a sum near 1), or null. */
+export function shares(S: Series, i: number, kind: "types" | "pt"): { k: string; label: string; color: string; share: number }[] | null {
+  if (kind === "types") {
+    const c = S.v.fc?.[i], m = S.v.fm?.[i];
+    if (!has(c)) return null;
+    const mm = has(m) ? m : 0;
+    return [{ ...TYPES[0], share: c }, { ...TYPES[1], share: mm }, { ...TYPES[2], share: Math.max(0, 1 - c - mm) }];
+  }
+  const vals = PT.map((p) => ({ k: p.k, label: p.label, color: p.color, share: S.v[p.k]?.[i] ?? null }));
+  const sum = vals.reduce((a, x) => a + (has(x.share) ? x.share : 0), 0);
+  if (!(sum > 0)) return null;
+  return vals.map((x) => ({ ...x, share: has(x.share) ? x.share / sum : 0 }));
+}
 
 let plotModule: Promise<typeof PlotNS> | null = null;
 const loadPlot = () => (plotModule ??= import("@observablehq/plot"));
@@ -89,11 +59,20 @@ export class StormPanel {
   private chartSeries: Series | null = null;
   private scroll: HTMLElement | null = null;
   private place: (() => void) | null = null;
+  private readonly STATS: Stat[];
 
-  constructor(private el: HTMLElement, private onClose: () => void) {
+  /** `onMode`: the Dec 13 round's "Include splits" (none before it). */
+  constructor(private el: HTMLElement, private onClose: () => void, private onMode: ((m: StatsMode) => void) | null = null) {
+    this.STATS = statList(!!onMode);
     let saved: string[] = [];
     try { saved = JSON.parse(localStorage.getItem(OPEN_KEY) || "[]"); } catch { /* none */ }
-    this.open = new Set(saved.filter((k) => STATS.some((s) => s.key === k)));
+    if (onMode && saved.includes("types") && !saved.includes("ptype")) saved.push("ptype");   // the echo types' chart was open
+    this.open = new Set(saved.filter((k) => this.STATS.some((s) => s.key === k)));
+  }
+
+  /** The charts open in the panel (a saved image starts from them). */
+  get openKeys(): string[] {
+    return this.STATS.filter((s) => this.open.has(s.key)).map((s) => s.key);
   }
 
   hide() {
@@ -114,12 +93,17 @@ export class StormPanel {
     this.charts.clear();
     this.chartSeries = null;
     const chevron = `<svg class="map-stat-chev" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+    // Dec 13: follow the storm's own line, or add up the whole family (Ian: "split stats")
+    const splits = this.onMode
+      ? `<label class="map-storm-splits" title="Off: the numbers follow this storm's own line. On: they add up its whole family, every storm split off or merged in."><input type="checkbox" class="map-storm-splits-in"${st.mode === "family" ? " checked" : ""} /><span>Include splits</span></label>`
+      : "";
     this.el.innerHTML = `<div class="map-panel-head"><h2 id="map-storm-h">Selected storm</h2><span class="map-panel-btns">`
       + `<button type="button" class="map-btn map-panel-fold"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3 6l5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></button>`
       + `<button type="button" class="map-btn map-panel-close" aria-label="Close: show all storms" title="Show all storms">×</button></span></div>`
       + `<div class="map-panel-scroll">`
       + `<p class="map-panel-where"><span class="map-storm-name">Storm <span class="map-storm-id">${esc(st.fam)}</span></span><span class="muted map-storm-sub"></span></p>`
-      + `<ul class="map-stats">${STATS.map((s) => `<li data-key="${s.key}">`
+      + splits
+      + `<ul class="map-stats">${this.STATS.map((s) => `<li data-key="${s.key}">`
         + `<button type="button" class="map-stat" aria-expanded="false" aria-controls="map-stat-${s.key}" title="Its time series">`
         + `<span class="map-stat-k">${chevron}<span>${s.label}</span></span><span class="map-stat-v"></span></button>`
         + `<div id="map-stat-${s.key}" class="map-stat-chart" hidden></div></li>`).join("")}</ul>`
@@ -127,6 +111,9 @@ export class StormPanel {
     this.scroll = this.el.querySelector(".map-panel-scroll");
     this.place = vscroll(this.scroll!, this.el);
     this.el.querySelector(".map-panel-close")!.addEventListener("click", () => this.onClose());
+    this.el.querySelector<HTMLInputElement>(".map-storm-splits-in")?.addEventListener("change", (e) => {
+      this.onMode?.((e.target as HTMLInputElement).checked ? "family" : "line");
+    });
     this.el.querySelector(".map-panel-fold")!.addEventListener("click", () => { this.folded = !this.folded; this.fill(); });
     for (const b of this.el.querySelectorAll<HTMLButtonElement>(".map-stat")) {
       b.addEventListener("click", () => {
@@ -148,13 +135,18 @@ export class StormPanel {
     fold.setAttribute("aria-label", this.folded ? "Show the numbers" : "Fold to one line");
     this.el.dataset.folded = String(this.folded);
     const sub = this.el.querySelector(".map-storm-sub")!;
-    sub.innerHTML = s
-      ? `${s.family === s.id ? "" : `Now track <span class="map-storm-id">${esc(s.id)}</span> · `}seen ${duration(s.family_age_min ?? 0)}`
-        + (st.n > 1 ? ` · ${st.n} storms in its family now` : "")
-      : "Not in this scan: its family's tracks are drawn.";
-    for (const stat of STATS) {
+    const fam = this.onMode && st.mode === "family";
+    sub.innerHTML = fam
+      ? (st.n ? `Whole family: ${st.n} storm${st.n === 1 ? "" : "s"} now` + (s ? ` · seen ${duration(s.family_age_min ?? 0)}` : "") : "No storm of its family in this scan.")
+      : s
+        ? `${s.family === s.id ? "" : `Now track <span class="map-storm-id">${esc(s.id)}</span> · `}seen ${duration(s.family_age_min ?? 0)}`
+          + (st.n > 1 ? ` · ${st.n} storms in its family now` : "")
+        : this.onMode ? "Its line has no storm in this scan: its family's tracks are drawn." : "Not in this scan: its family's tracks are drawn.";
+    const splitsIn = this.el.querySelector<HTMLInputElement>(".map-storm-splits-in");
+    if (splitsIn) splitsIn.checked = st.mode === "family";
+    for (const stat of this.STATS) {
       const li = this.el.querySelector<HTMLElement>(`li[data-key="${stat.key}"]`)!;
-      const v = s ? stat.value(s) : null;
+      const v = st.values ? stat.value(st.values) : null;
       li.querySelector(".map-stat-v")!.innerHTML = v ?? "—";
       const open = this.open.has(stat.key);
       li.querySelector(".map-stat")!.setAttribute("aria-expanded", String(open));
@@ -164,7 +156,10 @@ export class StormPanel {
     const young = s && (s.family_age_min ?? 0) < YOUNG_MIN;
     this.el.querySelector(".map-storm-note")!.textContent = young
       ? `First seen under ${YOUNG_MIN} min ago, so no forecast yet.`
-      : st.series && st.series.t.length > 1 ? "Rows open their time series along the storm's main line (UTC); dashed ticks are mergers and splits." : "";
+      : !(st.series && st.series.t.length > 1) ? ""
+        : !this.onMode ? "Rows open their time series along the storm's main line (UTC); dashed ticks are mergers and splits."
+          : fam ? "The whole family, added up: areas summed, means weighted by area, the highest maxima. Rows open their time series (UTC); dashed ticks are its mergers and splits."
+            : "The numbers follow this storm's own line, through its largest parent and child at each merger and split. Rows open their time series (UTC); dashed ticks are where its line merged or split.";
     if (st.series !== this.chartSeries) { this.charts.clear(); this.chartSeries = st.series; }
     for (const key of this.open) {
       if (this.folded) break;
@@ -186,7 +181,7 @@ export class StormPanel {
 
   private async draw(key: string, box: HTMLElement) {
     const st = this.state, S = st?.series;
-    const stat = STATS.find((x) => x.key === key)!;
+    const stat = this.STATS.find((x) => x.key === key)!;
     box.dataset.series = String(this.serial(S ?? null));
     if (!S || S.t.length < 2) { box.innerHTML = `<p class="muted map-stat-empty">No time series yet: the tracks file is loading or the storm is new.</p>`; return; }
     box.innerHTML = `<p class="muted map-stat-empty">Drawing…</p>`;
@@ -205,25 +200,29 @@ export class StormPanel {
     let main = "";
     let keys = "";
     if (stat.stack) {
+      // a 100 % chart: the echo types, or (Dec 13) precipitation type; a scan with none leaves a gap
+      const classes = stat.stack === "pt" ? PT.map((p) => ({ label: p.label, color: p.color })) : TYPES.map((x) => ({ label: x.label, color: x.color }));
       const long: { t: Date; type: string; share: number }[] = [];
+      const tips: { t: Date; text: string; share: number }[] = [];
       S.t.forEach((t, i) => {
-        const c = S.v.fc[i], m = S.v.fm[i];
-        if (!has(c)) return;
-        const mm = has(m) ? m : 0;
-        long.push({ t: new Date(t), type: "convective", share: c }, { t: new Date(t), type: "mixed", share: mm },
-          { t: new Date(t), type: "stratiform", share: Math.max(0, 1 - c - mm) });
+        const sh = shares(S, i, stat.stack!);
+        if (!sh) return;
+        for (const x of sh) long.push({ t: new Date(t), type: x.label, share: x.share });
+        const top = sh.filter((x) => x.share >= 0.005).sort((a, b) => b.share - a.share).slice(0, 3);
+        tips.push({ t: new Date(t), share: sh[0].share, text: top.map((x) => `${Math.round(x.share * 100)} % ${x.label.toLowerCase()}`).join("\n") });
       });
+      const present = classes.filter((c) => long.some((d) => d.type === c.label && d.share > 0));
       fig = Plot.plot({ ...common,
         y: { domain: [0, 1], ticks: 3, grid: true, label: null, tickFormat: (v: number) => `${Math.round(v * 100)} %` },
-        color: { domain: TYPES.map((x) => x.label), range: TYPES.map((x) => x.color) },
+        color: { domain: classes.map((x) => x.label), range: classes.map((x) => x.color) },
         marks: [
-          Plot.areaY(long, { x: "t", y: "share", fill: "type", order: TYPES.map((x) => x.label), curve: "step-after", fillOpacity: 0.85 }),
+          Plot.areaY(long, { x: "t", y: "share", fill: "type", order: classes.map((x) => x.label), curve: "step-after", fillOpacity: 0.85 }),
           Plot.ruleX(joins, { stroke: OUTLINE, strokeOpacity: 0.35, strokeDasharray: "2,2" }),
-          Plot.tip(long.filter((d) => d.type === "convective"), Plot.pointerX({ x: "t", y: "share",
-            title: (d: { t: Date; share: number }) => `${hhmm(+d.t)} UTC\n${Math.round(d.share * 100)} % convective` })),
+          Plot.tip(tips, Plot.pointerX({ x: "t", y: "share", title: (d: { t: Date; text: string }) => `${hhmm(+d.t)} UTC\n${d.text}` })),
         ] });
-      main = "fc";
-      keys = TYPES.map((x) => `<span><i style="background:${x.color}"></i>${x.label}</span>`).join("");
+      main = stat.stack === "pt" ? "" : "fc";
+      keys = (stat.stack === "pt" ? present : classes).map((x) => `<span><i style="background:${x.color}"></i>${x.label}</span>`).join("")
+        || `<span class="muted">No precipitation type yet: it's in the storm files from Dec 13.</span>`;
     } else {
       const lines = stat.lines!;
       const data = S.t.map((t, i) => {
@@ -239,7 +238,7 @@ export class StormPanel {
         if (vals.length && hi - lo < stat.span) { const mid = (hi + lo) / 2; domain = [mid - stat.span / 2, mid + stat.span / 2]; }
       }
       fig = Plot.plot({ ...common,
-        y: { grid: true, ticks: 3, label: null, nice: true, zero: stat.key === "area" || stat.key === "rain" || stat.key === "moving",
+        y: { grid: true, ticks: 3, label: null, nice: true, zero: !!stat.zero,
           ...(domain ? { domain } : {}) },
         marks: [
           Plot.ruleX(joins, { stroke: OUTLINE, strokeOpacity: 0.35, strokeDasharray: "2,2" }),

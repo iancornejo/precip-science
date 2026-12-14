@@ -14,23 +14,25 @@ import type { Series } from "./panel";
 import { utcClock } from "./timefmt";
 import { DROP_DOME, DROP_VIEWBOX, DROP_WAVE } from "../../lib/dropmark";
 
-const PAPER_CARD = "rgba(247, 242, 232, 0.95)";
-const PAPER_LIGHT = "#F7F2E8";
-const UMBER = "#2E241D";
-const UMBER_MUTED = "#66574A";
-const ACCENT = "#A3352A";
-const RULE = "rgba(46, 36, 29, 0.24)";
-const RULE_STRONG = "rgba(46, 36, 29, 0.38)";
+export const PAPER_CARD = "rgba(247, 242, 232, 0.95)";
+export const PAPER = "#F3ECDE";
+export const PAPER_LIGHT = "#F7F2E8";
+export const UMBER = "#2E241D";
+export const UMBER_MUTED = "#66574A";
+export const ACCENT = "#A3352A";
+export const RULE = "rgba(46, 36, 29, 0.24)";
+export const RULE_STRONG = "rgba(46, 36, 29, 0.38)";
 const FAMILY = 'Geom, system-ui, -apple-system, "Segoe UI", sans-serif';
-const font = (weight: number, px: number) => `${weight} ${px}px ${FAMILY}`;
-const M = 12;                       // margin, overlay px
+export const font = (weight: number, px: number) => `${weight} ${px}px ${FAMILY}`;
+export const M = 12;                // margin, overlay px
 
 export interface PointInfo {
   x: number; y: number;             // map CSS px
   where: string;                    // "41.60° N, 95.80° W"
   place?: string | null;            // the place search's name for it ("Fort Collins, CO"), on a line above
-  rows: { label: string; text: string; muted: boolean; swatch: string | null; note: string | null; at: number | null }[];
-  history: { conv: Series; rate: Series; t0: number; t1: number; windowLabel: string; convPal: Palette } | null;
+  rows: { label: string; text: string; muted: boolean; swatch: string | null; note: string | null; at: number | null; key?: string }[];
+  /** Dec 13: either history can be left out (the save form's picks) */
+  history: { conv: Series | null; rate: Series | null; t0: number; t1: number; windowLabel: string; convPal: Palette } | null;
 }
 
 export interface Scene {
@@ -57,10 +59,10 @@ export async function loadFonts() {
 }
 
 // ---------------------------------------------------------------- text helpers
-type Run = { text: string; font: string; color: string };
+export type Run = { text: string; font: string; color: string };
 
 /** Lay runs of text out in lines no wider than maxW; words never split. */
-function layout(ctx: CanvasRenderingContext2D, runs: Run[], maxW: number): { x: number; run: Run; text: string }[][] {
+export function layout(ctx: CanvasRenderingContext2D, runs: Run[], maxW: number): { x: number; run: Run; text: string }[][] {
   const lines: { x: number; run: Run; text: string }[][] = [[]];
   let x = 0;
   for (const run of runs) {
@@ -89,7 +91,7 @@ function layout(ctx: CanvasRenderingContext2D, runs: Run[], maxW: number): { x: 
   return lines;
 }
 
-function drawLines(ctx: CanvasRenderingContext2D, lines: ReturnType<typeof layout>, x: number, y: number, lh: number) {
+export function drawLines(ctx: CanvasRenderingContext2D, lines: ReturnType<typeof layout>, x: number, y: number, lh: number) {
   ctx.textBaseline = "alphabetic";
   lines.forEach((line, i) => {
     for (const p of line) {
@@ -100,14 +102,14 @@ function drawLines(ctx: CanvasRenderingContext2D, lines: ReturnType<typeof layou
   });
 }
 
-function lineWidth(ctx: CanvasRenderingContext2D, line: { x: number; run: Run; text: string }[]): number {
+export function lineWidth(ctx: CanvasRenderingContext2D, line: { x: number; run: Run; text: string }[]): number {
   const last = line[line.length - 1];
   if (!last) return 0;
   ctx.font = last.run.font;
   return last.x + ctx.measureText(last.text.trimEnd()).width;
 }
 
-function card(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) {
+export function card(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) {
   ctx.fillStyle = PAPER_CARD;
   ctx.fillRect(x, y, w, h);
   ctx.strokeStyle = RULE_STRONG;
@@ -115,23 +117,24 @@ function card(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h:
   ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
 }
 
-function setSpacing(ctx: CanvasRenderingContext2D, v: string) {
+export function setSpacing(ctx: CanvasRenderingContext2D, v: string) {
   if ("letterSpacing" in ctx) (ctx as unknown as { letterSpacing: string }).letterSpacing = v;
 }
 
-const tick = (v: number) => formatNumber(v, Number.isInteger(v) || Math.abs(v) >= 100 ? 0 : Number.isInteger(v * 10) ? 1 : 2);
+export const tick = (v: number) => formatNumber(v, Number.isInteger(v) || Math.abs(v) >= 100 ? 0 : Number.isInteger(v * 10) ? 1 : 2);
 
 // ---------------------------------------------------------------- the pieces
 // The drop mark and "precip.science", 20 px tall.
-const MARK_H = 17, MARK_W = (MARK_H * DROP_VIEWBOX.w) / DROP_VIEWBOX.h, LOGO_GAP = 7, LOGO_H = 20;
+const MARK_H = 17, MARK_W = (MARK_H * DROP_VIEWBOX.w) / DROP_VIEWBOX.h, LOGO_GAP = 7;
+export const LOGO_H = 20;
 
-function logoWidth(ctx: CanvasRenderingContext2D): number {
+export function logoWidth(ctx: CanvasRenderingContext2D): number {
   ctx.font = font(600, 15);
   return MARK_W + LOGO_GAP + ctx.measureText("precip.science").width;
 }
 
 /** The logo with its top-left corner at (x, y). */
-function drawLogo(ctx: CanvasRenderingContext2D, x: number, y: number) {
+export function drawLogo(ctx: CanvasRenderingContext2D, x: number, y: number) {
   const k = MARK_H / DROP_VIEWBOX.h;
   ctx.save();
   ctx.translate(x, y + 1);
@@ -152,7 +155,7 @@ function drawLogo(ctx: CanvasRenderingContext2D, x: number, y: number) {
 }
 
 /** The time; with `logo`, the logo too: beside the time if it fits, else under it. */
-function timeCard(ctx: CanvasRenderingContext2D, s: Scene, maxW: number, logo: boolean): { w: number; h: number; draw: (x: number, y: number) => void } {
+export function timeCard(ctx: CanvasRenderingContext2D, s: Scene, maxW: number, logo: boolean): { w: number; h: number; draw: (x: number, y: number) => void } {
   const padX = 12, padY = 9, gap = 18;
   ctx.font = font(600, 15);
   const w1 = ctx.measureText(s.time).width;
@@ -181,7 +184,9 @@ function timeCard(ctx: CanvasRenderingContext2D, s: Scene, maxW: number, logo: b
   };
 }
 
-function legendCard(ctx: CanvasRenderingContext2D, p: Palette, title: string, w: number, notes: string[] = []): { h: number; draw: (x: number, y: number) => void } {
+/** `isolate` (Dec 13): the ID matrix cell shown alone on the map, so the saved legend shows it too. */
+export function legendCard(ctx: CanvasRenderingContext2D, p: Palette, title: string, w: number, notes: string[] = [],
+  isolate: number | null = null): { h: number; draw: (x: number, y: number) => void } {
   const L = p.legend;
   const padX = 12, padY = 10, innerW = w - 2 * padX, noteLh = 13.5;
   const noteLines = notes.flatMap((n) => layout(ctx, [{ text: n, font: font(400, 10.5), color: UMBER_MUTED }], innerW));
@@ -244,8 +249,17 @@ function legendCard(ctx: CanvasRenderingContext2D, p: Palette, title: string, w:
         const cw = 26, ch = 16, gx = x + 34;      // rates up the side, durations along the bottom
         for (let row = 3; row >= 0; row--) {
           for (let col = 0; col < 4; col++) {
+            const alone = isolate !== null && isolate !== 1 + 4 * col + row;   // dimmed: not on the map
+            ctx.globalAlpha = alone ? 0.22 : 1;
             ctx.fillStyle = L.colors[4 * col + row];
             ctx.fillRect(gx + col * cw, y + (3 - row) * ch, cw - 1, ch - 1);
+            ctx.globalAlpha = 1;
+            if (isolate === 1 + 4 * col + row) {
+              ctx.strokeStyle = UMBER;
+              ctx.lineWidth = 2;
+              ctx.strokeRect(gx + col * cw + 1, y + (3 - row) * ch + 1, cw - 3, ch - 3);
+              ctx.lineWidth = 1;
+            }
           }
         }
         ctx.font = font(400, 11);
@@ -312,7 +326,7 @@ function legendCard(ctx: CanvasRenderingContext2D, p: Palette, title: string, w:
 }
 
 /** The logo with the notes under it, right-aligned (wide images). */
-function brandBlock(ctx: CanvasRenderingContext2D, notes: string[], maxW: number): { w: number; h: number; draw: (x: number, y: number) => void } {
+export function brandBlock(ctx: CanvasRenderingContext2D, notes: string[], maxW: number): { w: number; h: number; draw: (x: number, y: number) => void } {
   const padX = 10, padY = 8, lh = 13.5;
   const lw = logoWidth(ctx);
   const lines = notes.flatMap((n) => layout(ctx, [{ text: n, font: font(400, 10.5), color: UMBER_MUTED }], maxW - 2 * padX));
@@ -333,7 +347,7 @@ function brandBlock(ctx: CanvasRenderingContext2D, notes: string[], maxW: number
 }
 
 /** The crosshair, as on screen (main.ts pin()). */
-function crosshair(ctx: CanvasRenderingContext2D, x: number, y: number) {
+export function crosshair(ctx: CanvasRenderingContext2D, x: number, y: number) {
   const pass = (color: string, width: number) => {
     ctx.strokeStyle = color;
     ctx.lineWidth = width;
@@ -399,11 +413,11 @@ function spark(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h
   ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
 }
 
-function pointCard(ctx: CanvasRenderingContext2D, pt: PointInfo, t: number, w: number): { h: number; draw: (x: number, y: number) => void } {
+export function pointCard(ctx: CanvasRenderingContext2D, pt: PointInfo, t: number, w: number): { h: number; draw: (x: number, y: number) => void } {
   const padX = 12, padY = 10, innerW = w - 2 * padX, labelW = 94, rowH = 18;
-  const hist = pt.history;
+  const hist = pt.history && (pt.history.conv || pt.history.rate) ? pt.history : null;
   const sparkH = 34;
-  const histH = hist ? 10 + 17 + 2 * (15 + sparkH + 6) : 0;
+  const histH = hist ? 10 + 17 + ((hist.conv ? 1 : 0) + (hist.rate ? 1 : 0)) * (15 + sparkH + 6) : 0;
   const h = padY + 12 + 18 + (pt.place ? 18 : 0) + pt.rows.length * rowH + histH + padY - 2;
   return {
     h,
@@ -456,6 +470,7 @@ function pointCard(ctx: CanvasRenderingContext2D, pt: PointInfo, t: number, w: n
         { text: `· ${utcClock(hist.t0)}–${utcClock(hist.t1)} UTC`, font: font(400, 12), color: UMBER_MUTED },
       ], 1e6), x, y - 2, 0);
       for (const [label, kind, series] of [["Convectivity", "conv", hist.conv], ["Precipitation rate (mm/hr, log)", "rate", hist.rate]] as const) {
+        if (!series) continue;
         y += 15;
         ctx.font = font(400, 11.5);
         ctx.fillStyle = UMBER_MUTED;

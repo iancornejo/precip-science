@@ -41,3 +41,11 @@ stale_after_minutes: 12
 # on: in the layer menu for everyone (milestone M3). On since Dec 10, 2026 (v0.1); the
 # preview stays the way to try the next round live first (Ian, Dec 9).
 storms: on
+
+# The next round of map changes, tried live before everyone gets it (Ian, Dec 9: a preview first).
+# off: not on the map. preview: only at /map/?next. on: for everyone.
+# Dec 13 round: saving's overhaul (a tapped storm's numbers and time series in saved images, over the
+# map, beside it or as a file of their own; the storm layer's full legend; the loop named for what it
+# is), and the storm panel's "Include splits", mergers and splits popping up as they happen, and
+# precipitation type in place of echo types.
+next: preview

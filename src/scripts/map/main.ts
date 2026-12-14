@@ -17,7 +17,7 @@ import { Drawers, siteHeaderTab } from "./drawers";
 import type { Hit } from "./find";
 import { FindBox } from "./findbox";
 import { FrameStore, type Frame } from "./frames";
-import { family, isHourly, isStorms, LAYERS, LAYER_ORDER, menuValue, NO_COVERAGE, rasterOf, setPrecipUnits, viewOf, WINDOW_HOURS, type LayerId, type PrecipUnits, type View } from "./layers";
+import { BASE_LAYERS, family, isHourly, isStorms, LAYERS, LAYER_ORDER, menuValue, NO_COVERAGE, rasterOf, setPrecipUnits, viewOf, WINDOW_HOURS, type LayerId, type PrecipUnits, type View } from "./layers";
 import { highlightCell, legendHtml, setDots, setIsolated, setShares, stormLegendHtml } from "./legend";
 import { pointDots } from "./idurpoint";
 import { onePixel, recolor } from "./png";
@@ -25,6 +25,8 @@ import { latlon, PointPanel, readPoint, type PanelContext } from "./panel";
 import { RadarSites } from "./radars";
 import { histogram, type ViewBox } from "./sample";
 import { drawOverlays, gifWriter, loadFonts, outputSize, videoWriter, type LoopWriter, type PointInfo, type Scene } from "./save";
+import { compose, composePage, extensionFor, PAGE_W, pageHeight, plan, ptPresent, type Extras, type Place, type Plan, type PointSave, type StormSave } from "./savenext";
+import { statList } from "./stormstats";
 import { duration, StormLayer, type StormMode } from "./storms";
 import { vscroll } from "./vscroll";
 import { ECHO_ALPHA, ECHO_DEFAULT, ECHO_MODES, TRAILS_DEFAULT, TRAIL_MODES, type EchoMode, type TrailMode } from "./stormstyle";
@@ -40,6 +42,7 @@ interface Config {
   windows: { hours: number; step: number }[];
   staleMin: number;
   storms: "off" | "preview" | "on";
+  next: "off" | "preview" | "on";
 }
 
 const cfg: Config = JSON.parse(document.getElementById("map-config")!.textContent!);
@@ -52,6 +55,9 @@ const local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 const dataOverride = local ? params.get("data") : null;
 // S12: the storm layer, everyone's at "on" (M3), or only at /map/?storms while it's a preview
 const stormsOn = cfg.storms === "on" || (cfg.storms === "preview" && params.has("storms"));
+// The Dec 13 round (Ian): saving's overhaul, the storm panel's splits switch, mergers popping up and
+// precipitation type. Everyone's at "on", or only at /map/?next while it's a preview.
+const nextOn = cfg.next === "on" || (cfg.next === "preview" && params.has("next"));
 const store = new FrameStore(
   dataOverride ? new URL("live/index.json", dataOverride).href : cfg.index,
   dataOverride ? new URL("live/catalog.json", dataOverride).href : cfg.catalog,
@@ -292,6 +298,14 @@ const ui = {
   saveDownload: $<HTMLAnchorElement>("#map-save-download"),
   saveShare: $<HTMLButtonElement>("#map-save-share"),
   saveFile: $<HTMLElement>("#map-save-file"),
+  // the Dec 13 round: a tapped storm's numbers in the saved image, and a second file (its charts alone)
+  saveStorm: $<HTMLElement>("#map-save-storm"),
+  saveStormName: $<HTMLElement>("#map-save-storm-name"),
+  saveStats: $<HTMLElement>("#map-save-stats"),
+  saveCharts: $<HTMLInputElement>("#map-save-charts"),
+  saveLegend: $<HTMLInputElement>("#map-save-legend"),
+  saveDownload2: $<HTMLAnchorElement>("#map-save-download2"),
+  saveFile2: $<HTMLElement>("#map-save-file2"),
   slider: $<HTMLInputElement>("#map-slider"),
   time: $<HTMLElement>("#map-time"),
   age: $<HTMLElement>("#map-age"),
@@ -1178,13 +1192,132 @@ const PNG_CAP = 2560, VIDEO_CAP = 1920, GIF_CAP = 960;     // px on the long sid
 const desktopPointer = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
 let saving = false;
 let saveStop = false;
-let saveUrl: string | null = null;
-let saveBlobFile: File | null = null;
+let saveUrls: string[] = [];
+let saveFiles: File[] = [];
 class Stopped extends Error {}
 
 const saveKind = () => (ui.saveForm.elements.namedItem("kind") as RadioNodeList).value as "image" | "loop";
 const saveFmt = () => (ui.saveForm.elements.namedItem("format") as RadioNodeList).value as "video" | "gif";
+const savePlace = () => ((ui.saveForm.elements.namedItem("place") as RadioNodeList | null)?.value || "beside") as Place;
 const setSaveStatus = (s: string) => { ui.saveStatus.textContent = s; };
+const even = (v: number) => Math.max(2, 2 * Math.round(v / 2));
+let measure: CanvasRenderingContext2D | null = null;
+const measureCtx = () => (measure ??= document.createElement("canvas").getContext("2d")!);
+
+/**
+ * The loop on the time bar, in words. Ian (Dec 13): saving a storm's life, the form called it "the 2 hr
+ * loop", the window it had come from.
+ */
+function loopLabel(): string {
+  const n = state.loop.length;
+  if (!n) return "no frames";
+  const a = state.loop[0].t, b = state.loop[n - 1].t;
+  const span = `${utcClock(a)}–${utcClock(b)} UTC`;
+  if (state.life && isStorms(state.layer)) return `the storm's life, ${span} (${duration((b - a) / 60e3)}), every scan`;
+  return `the ${windowLabel()} loop, ${span}`;
+}
+
+const fmtSecs = (s: number) => (s < 60 ? `${Math.round(s)} s` : `${Math.floor(s / 60)} min ${String(Math.round(s % 60)).padStart(2, "0")} s`);
+
+// ---------------------------------------------------------------- the Dec 13 round: a tapped storm's numbers in the image
+const SAVE_STATS_KEY = "precip-map-save-stats", SAVE_CHARTS_KEY = "precip-map-save-charts", SAVE_PLACE_KEY = "precip-map-save-place";
+const SAVE_DEFAULT = ["area", "zh", "cv", "rain", "ptype"];
+
+/** The numbers picked for saved images: remembered in this browser, else the panel's open charts, else a few. */
+function savedStatKeys(): string[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(SAVE_STATS_KEY) ?? "null");
+    if (Array.isArray(v)) return v.filter((k) => typeof k === "string");
+  } catch { /* none */ }
+  const open = storms?.openCharts() ?? [];
+  return open.length ? open : SAVE_DEFAULT;
+}
+
+/** A pinned point's numbers for saved images (Ian, Dec 13: numbers on every save): the layers its panel lists. */
+const POINT_KEYS = (layer: LayerId): LayerId[] => {
+  const v = viewOf(layer);
+  return v ? [`idur_${v}` as LayerId, `qpe48_${v}` as LayerId, ...BASE_LAYERS] : BASE_LAYERS;
+};
+const SAVE_POINT_KEY = "precip-map-save-point-values";
+function savedPointKeys(): string[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(SAVE_POINT_KEY) ?? "null");
+    if (Array.isArray(v)) return v.filter((k) => typeof k === "string");
+  } catch { /* none */ }
+  return [...BASE_LAYERS, "idur_all", "idur_rain", "idur_snow", "qpe48_all", "qpe48_rain", "qpe48_snow"];
+}
+
+/**
+ * The save form's numbers: a chip per number (Ian, Dec 13: "pick and choose what stat time series are
+ * saved"), a tapped storm's on the storm layer, a pinned point's elsewhere.
+ */
+function renderSaveStorm() {
+  const kind = isStorms(state.layer) ? "storm" : `point:${POINT_KEYS(state.layer).join(",")}`;
+  if (ui.saveStats.dataset.built === kind) return;
+  ui.saveStats.dataset.built = kind;
+  if (kind === "storm") {
+    const keys = new Set(savedStatKeys());
+    ui.saveStats.innerHTML = statList(true).map((st) =>
+      `<label class="map-chip"><input type="checkbox" value="${st.key}"${keys.has(st.key) ? " checked" : ""} /><span>${st.label}</span></label>`).join("");
+  } else {
+    const keys = new Set(savedPointKeys());
+    ui.saveStats.innerHTML = POINT_KEYS(state.layer).map((l) =>
+      `<label class="map-chip"><input type="checkbox" value="${l}"${keys.has(l) ? " checked" : ""} /><span>${LAYERS[l].label}</span></label>`).join("");
+  }
+  try {
+    ui.saveCharts.checked = localStorage.getItem(SAVE_CHARTS_KEY) !== "off";
+    const pl = localStorage.getItem(SAVE_PLACE_KEY);
+    if (pl === "over" || pl === "beside" || pl === "own") (ui.saveForm.elements.namedItem("place") as RadioNodeList).value = pl;
+  } catch { /* private mode */ }
+}
+
+function rememberSaveStorm() {
+  try {
+    const keys = [...ui.saveStats.querySelectorAll<HTMLInputElement>("input:checked")].map((i) => i.value);
+    if (isStorms(state.layer)) localStorage.setItem(SAVE_STATS_KEY, JSON.stringify(keys));
+    else {                                    // the point's picks, kept for layers not on screen now
+      const all = new Set(savedPointKeys());
+      for (const l of POINT_KEYS(state.layer)) { if (keys.includes(l)) all.add(l); else all.delete(l); }
+      localStorage.setItem(SAVE_POINT_KEY, JSON.stringify([...all]));
+    }
+    localStorage.setItem(SAVE_CHARTS_KEY, ui.saveCharts.checked ? "on" : "off");
+    localStorage.setItem(SAVE_PLACE_KEY, savePlace());
+  } catch { /* private mode */ }
+}
+
+/** What to save of the tapped storm, or null (no storm, nothing picked, or before the round). */
+function stormSaveOptions(): { keys: string[]; charts: boolean; place: Place } | null {
+  if (!nextOn || !isStorms(state.layer) || !storms?.selected) return null;
+  const picked = new Set([...ui.saveStats.querySelectorAll<HTMLInputElement>("input:checked")].map((i) => i.value));
+  const keys = statList(true).map((st) => st.key).filter((k) => picked.has(k));
+  return keys.length ? { keys, charts: ui.saveCharts.checked, place: savePlace() } : null;
+}
+
+/** What to save of a pinned point (not on the storm layer), or null. */
+function pointSaveOptions(): PointSave | null {
+  if (!nextOn || isStorms(state.layer) || !pinned) return null;
+  const picked = new Set([...ui.saveStats.querySelectorAll<HTMLInputElement>("input:checked")].map((i) => i.value));
+  const keys = POINT_KEYS(state.layer).filter((k) => picked.has(k));
+  return keys.length ? { keys, charts: ui.saveCharts.checked, place: savePlace() } : null;
+}
+
+/** The chart page's size (Ian, Dec 13: the charts as a file of their own, for phones). */
+function pagePlan(sub: { storm: StormSave } | { point: PointSave }, scene: Scene, cap: number, gif: boolean): { u: number; w: number; h: number } {
+  const hOv = pageHeight(measureCtx(), sub, scene) + 16;
+  const u = Math.min(gif ? 1.5 : 2, cap / PAGE_W, cap / hOv);
+  return { u, w: even(PAGE_W * u), h: even(hOv * u) };
+}
+
+function saveExtras(save: StormSave | null, point: PointSave | null = null): Extras {
+  return {
+    legend: ui.saveLegend.checked,
+    point,
+    storms: isStorms(state.layer) ? { selected: !!storms?.selected, echo: state.stormEcho, zPal: pal("composite"), mode: storms?.statsMode ?? "line" } : null,
+    radars: radars?.saveKey() ?? null,
+    isolate: family(state.layer) === "idur" ? state.isolate : null,
+    storm: save,
+  };
+}
 
 function updateSaveForm() {
   const loop = !windowMode() && saveKind() === "loop";       // S20's windows save as an image only
@@ -1194,18 +1327,59 @@ function updateSaveForm() {
   if (!pinned) ui.savePoint.checked = false;
   ui.savePinHint.hidden = !!pinned;
   const c = map.getCanvas();
-  const o = outputSize(c.width, c.height, !loop ? PNG_CAP : saveFmt() === "gif" ? GIF_CAP : VIDEO_CAP);
   const speed = ui.speed.selectedOptions[0]?.textContent ?? "1×";
-  ui.saveInfo.textContent = loop
-    ? `${state.loop.length} frames (the ${windowLabel()} loop) at ${speed} speed, ${o.w} × ${o.h} px.`
-    : `PNG, ${o.w} × ${o.h} px.`;
   ui.saveGo.textContent = !loop ? "Make PNG" : saveFmt() === "gif" ? "Make GIF" : "Make video";
+  if (!nextOn) {
+    const o = outputSize(c.width, c.height, !loop ? PNG_CAP : saveFmt() === "gif" ? GIF_CAP : VIDEO_CAP);
+    ui.saveInfo.textContent = loop
+      ? `${state.loop.length} frames (${loopLabel()}) at ${speed} speed, ${o.w} × ${o.h} px.`
+      : `PNG, ${o.w} × ${o.h} px.`;
+    return;
+  }
+  const tapped = isStorms(state.layer) && !!storms?.selected;
+  const point = !isStorms(state.layer) && !!pinned;
+  ui.saveStorm.hidden = !tapped && !point;
+  (ui.saveLegend.closest("label") as HTMLElement).hidden = false;       // the color bar is optional (Ian, Dec 13)
+  // the point's values are picked in the numbers part now (Dec 13); its old box stays only as the hint to pin one
+  (ui.savePoint.closest("label") as HTMLElement).hidden = isStorms(state.layer) || point;
+  ui.savePoint.disabled = true;
+  (ui.saveForm.querySelector("#map-save-mode")?.closest(".map-row") as HTMLElement).hidden = !tapped;
+  if (tapped || point) renderSaveStorm();
+  if (tapped) {
+    ui.saveStormName.textContent = `Storm ${storms!.selected!.fam}`;
+    (ui.saveForm.elements.namedItem("smode") as RadioNodeList).value = storms!.statsMode;   // the panel's "Include splits"
+  } else if (point) ui.saveStormName.textContent = `the pinned point (${pinnedPlace ?? latlon(pinned!.lon, pinned!.lat)})`;
+  const so = stormSaveOptions();
+  const po = pointSaveOptions();
+  const gif = loop && saveFmt() === "gif";
+  const cap = !loop ? PNG_CAP : gif ? GIF_CAP : VIDEO_CAP;
+  const save: StormSave | null = so ? { ...so, span: [state.loop[0]?.t ?? 0, state.loop[state.loop.length - 1]?.t ?? 0], snap: storms!.snapshot() } : null;
+  const css = { w: map.getContainer().clientWidth, h: map.getContainer().clientHeight };
+  const place = save?.place ?? po?.place ?? null;
+  const ext = place === "beside" ? extensionFor(css) : 0;           // the map widened for the numbers
+  const p = plan(c.width / css.w, { w: css.w + ext, h: css.h }, cap, ext);
+  // how long it plays: a video holds each frame for whole tenths of a second (10 fps, video.ts), a GIF for the time itself
+  const n = state.loop.length, ms = SPEEDS[state.speed];
+  const held = (x: number) => (gif ? x : Math.max(100, Math.round(x / 100) * 100));
+  let text = loop
+    ? `${n} frames: ${loopLabel()}. At ${speed} speed it runs ${fmtSecs(((n - 1) * held(ms) + held(3 * ms)) / 1000)}; ${p.w} × ${p.h} px.`
+    : `PNG, ${p.w} × ${p.h} px.`;
+  if (place === "beside") text += " The map is widened to make room for its numbers.";
+  if (place === "own" && (save || po)) {
+    const scene = exportScene(current()?.t ?? Date.now(), null);
+    if (po) scene.point = { x: 0, y: 0, where: "", rows: po.keys.map((k) => ({ label: k, text: "", muted: false, swatch: null, note: null, at: null, key: k })),
+      history: po.charts && panel.history ? { ...panel.history, windowLabel: windowLabel(), convPal: pal("convectivity") } : null };
+    const pg = pagePlan(save ? { storm: save } : { point: po! }, scene, cap, gif);
+    text += ` Its numbers go in a second file, ${pg.w} × ${pg.h} px${loop ? ", in step with the map's" : ""}.`;
+  }
+  if ((tapped || point) && !so && !po) text += " No numbers picked, so just the map.";
+  ui.saveInfo.textContent = text;
 }
 
 function clearSaveResult() {
-  if (saveUrl) URL.revokeObjectURL(saveUrl);
-  saveUrl = null;
-  saveBlobFile = null;
+  for (const u of saveUrls) URL.revokeObjectURL(u);
+  saveUrls = [];
+  saveFiles = [];
   ui.saveResult.hidden = true;
 }
 
@@ -1231,14 +1405,37 @@ function openSave() {
 function lockUi(on: boolean) {
   saving = on;
   app.dataset.saving = String(on);
-  for (const el of document.querySelectorAll<HTMLElement>(".map-top, #map-legend, #map-panel, #map, .map-timebar > .map-row, #map-bar-more, #map-goto, .map-tab")) {
+  for (const el of document.querySelectorAll<HTMLElement>(".map-top, #map-legend, #map-panel, #map-storm-panel, #map, .map-timebar > .map-row, #map-bar-more, #map-goto, .map-tab")) {
     el.inert = on;
   }
   if (!on) drawers?.syncInert();             // tucked cards stay out of reach
-  for (const el of ui.saveForm.querySelectorAll<HTMLInputElement>("input[type=radio]")) el.disabled = on;
+  for (const el of ui.saveForm.querySelectorAll<HTMLInputElement>("input[type=radio], #map-save-storm input, #map-save-legend")) el.disabled = on;
   ui.savePoint.disabled = on || !pinned;
   ui.saveGo.disabled = on;
   ui.saveClose.textContent = on ? "Stop" : "Close";
+}
+
+/**
+ * "Beside the map" (Ian, Dec 13): widen the map while it's saved, its own view kept where it was on the
+ * left, so the storm's numbers go over the new part on the right. Returns how to put it back.
+ */
+async function widenMap(ext: number): Promise<() => Promise<void>> {
+  const el = map.getContainer();
+  const center = map.getCenter(), zoom = map.getZoom();
+  const w0 = el.clientWidth;                             // before "right: auto", which shrinks it
+  el.style.width = `${w0 + ext}px`;
+  el.style.right = "auto";
+  map.resize();
+  map.jumpTo({ center, zoom });
+  map.panBy([ext / 2, 0], { animate: false });          // the reader's view stays on the left
+  await whenIdle();
+  return async () => {
+    el.style.right = "";
+    el.style.width = "";
+    map.resize();
+    map.jumpTo({ center, zoom });
+    await whenIdle();
+  };
 }
 
 /** Settle until every tile on screen has loaded (or 20 s pass). */
@@ -1256,17 +1453,21 @@ function whenVisible(): Promise<void> {
   });
 }
 
-/** Copy the map's next drawn frame into `out` (scaled). Read inside the render event, while WebGL still holds it. */
-function grabInto(out: HTMLCanvasElement, check: boolean): Promise<void> {
+/**
+ * Copy the map's next drawn frame into `out` (scaled), into `rect` if given (the Dec 13 round's layouts
+ * put the storm's numbers beside it). Read inside the render event, while WebGL still holds it.
+ */
+function grabInto(out: HTMLCanvasElement, check: boolean, rect?: { x: number; y: number; w: number; h: number }): Promise<void> {
   return new Promise((resolve, reject) => {
     const draw = () => {
       clearTimeout(timer);
       map.off("render", draw);
       const ctx = out.getContext("2d")!;
       ctx.imageSmoothingQuality = "high";
-      ctx.drawImage(map.getCanvas(), 0, 0, out.width, out.height);
+      const r = rect ?? { x: 0, y: 0, w: out.width, h: out.height };
+      ctx.drawImage(map.getCanvas(), r.x, r.y, r.w, r.h);
       // the basemap is opaque, so a clear pixel means the browser didn't hand the image over
-      if (check && ctx.getImageData(out.width >> 1, out.height >> 1, 1, 1).data[3] === 0) reject(new Error("the browser returned a blank map"));
+      if (check && ctx.getImageData(Math.round(r.x + r.w / 2), Math.round(r.y + r.h / 2), 1, 1).data[3] === 0) reject(new Error("the browser returned a blank map"));
       else resolve();
     };
     const timer = setTimeout(() => { map.off("render", draw); reject(new Error("the map didn't redraw")); }, 8000);
@@ -1275,11 +1476,15 @@ function grabInto(out: HTMLCanvasElement, check: boolean): Promise<void> {
   });
 }
 
-const nbsp = (s: string) => s.replace(/ /g, "\u00a0");
+const nbsp = (s: string) => s.replace(/ /g, " ");
 
 function exportScene(t: number, point: PointInfo | null): Scene {
   const basemapNote = base.kind === "protomaps" ? "Map © OpenStreetMap" : "Map: Natural Earth";
   const w = windowMode() ? windowStamp(t, WINDOW_HOURS) : null;      // S20: the window, not a moment
+  // Dec 13: the methods behind a layer are credited on its images (ECCO's echo types and convectivity,
+  // the intensity-duration method)
+  const methods = !nextOn ? [] : state.layer === "echo_type" || state.layer === "convectivity" ? ["ECCO: EccoPy"]
+    : family(state.layer) === "idur" ? ["Method: Cornejo et al. 2024"] : [];
   return {
     title: LAYERS[state.layer].title,
     time: w ? `${WINDOW_HOURS} hr ending ${utcStamp(t)}` : utcStamp(t),
@@ -1289,7 +1494,7 @@ function exportScene(t: number, point: PointInfo | null): Scene {
     // lines break only between phrases (the spaces inside each phrase don't break)
     notes: [
       ["Experimental and unofficial.", "Not a forecast or warning."].map(nbsp).join(" "),
-      ["Radar: NOAA MRMS, not endorsed by NOAA", ...(isStorms(state.layer) ? ["Storms: TITAN (LROSE)"] : []),
+      ["Radar: NOAA MRMS, not endorsed by NOAA", ...methods, ...(isStorms(state.layer) ? ["Storms: TITAN (LROSE)"] : []),
         ...(radars?.credits() ?? []), basemapNote,
         ...(state.terrain ? ["Terrain: Mapzen"] : [])].map(nbsp).join(" · "),
     ],
@@ -1306,29 +1511,41 @@ async function exportPoint(t: number): Promise<PointInfo | null> {
     x: at.x, y: at.y,
     where: latlon(pinned.lon, pinned.lat),
     place: pinnedPlace,
-    rows: rows.map((r) => ({ label: LAYERS[r.layer].label, text: r.text, muted: r.muted, swatch: r.swatch, note: r.note, at: r.at })),
+    rows: rows.map((r) => ({ label: LAYERS[r.layer].label, text: r.text, muted: r.muted, swatch: r.swatch, note: r.note, at: r.at, key: r.layer })),
     history: h ? { ...h, windowLabel: windowLabel(), convPal: pal("convectivity") } : null,
   };
 }
 
 const formatBytes = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`);
 
-function showSaveResult(blob: Blob, name: string) {
+/** The files made: a download link each (the second, if any, is the storm's charts), and Share where it works. */
+function showSaveFiles(files: { blob: Blob; name: string }[]) {
   clearSaveResult();
-  saveUrl = URL.createObjectURL(blob);
-  saveBlobFile = new File([blob], name, { type: blob.type });
-  ui.saveDownload.href = saveUrl;
-  ui.saveDownload.download = name;
-  ui.saveFile.textContent = `${name} · ${formatBytes(blob.size)}`;
-  ui.saveShare.hidden = !(navigator.canShare?.({ files: [saveBlobFile] }));
+  saveFiles = files.map((f) => new File([f.blob], f.name, { type: f.blob.type }));
+  const slots = [[ui.saveDownload, ui.saveFile], [ui.saveDownload2, ui.saveFile2]] as const;
+  slots.forEach(([a, label], i) => {
+    const f = files[i];
+    if (i) (a.parentElement as HTMLElement).hidden = !f;   // the second row: the storm's numbers on their own
+    if (!f) return;
+    const url = URL.createObjectURL(f.blob);
+    saveUrls.push(url);
+    a.href = url;
+    a.download = f.name;
+    label.textContent = `${f.name} · ${formatBytes(f.blob.size)}`;
+  });
+  ui.saveShare.hidden = !(navigator.canShare?.({ files: saveFiles }));
   ui.saveResult.hidden = false;
   setSaveStatus("");
-  if (desktopPointer) ui.saveDownload.click();      // desktop: straight to Downloads; the link stays for another copy
+  if (desktopPointer) {                       // desktop: straight to Downloads; the links stay for another copy
+    ui.saveDownload.click();
+    if (files[1]) setTimeout(() => ui.saveDownload2.click(), 400);
+  }
 }
 
 async function runSave(e: Event) {
   e.preventDefault();
   if (saving || !current()) return;
+  if (nextOn) return runSaveNext();
   const kind = windowMode() ? "image" : saveKind();
   let fmt = saveFmt();
   const withPoint = ui.savePoint.checked && !!pinned;
@@ -1384,12 +1601,128 @@ async function runSave(e: Event) {
       : await new Promise<Blob>((res, rej) => out.toBlob((b) => (b ? res(b) : rej(new Error("the PNG couldn't be made"))), "image/png"));
     const slug = state.layer.replace(/_/g, "-");
     const when = frames.length > 1 ? `${fileStamp(frames[0].t)}_to_${fileStamp(frames[frames.length - 1].t)}` : fileStamp(frames[0].t);
-    showSaveResult(blob, `precip-science_${slug}_${when}.${writer ? writer.ext : "png"}`);
+    showSaveFiles([{ blob, name: `precip-science_${slug}_${when}.${writer ? writer.ext : "png"}` }]);
   } catch (err) {
     await writer?.cancel();
     setSaveStatus(err instanceof Stopped ? "Stopped." : `Couldn't save: ${(err as Error).message}.`);
     if (!(err instanceof Stopped)) console.warn(err);
   } finally {
+    if (kind === "loop") {
+      state.idx = Math.min(before.idx, state.loop.length - 1);
+      state.follow = before.follow;
+      updateTimeUi();
+      await present(current()!, 0, stormMode());
+    }
+    lockUi(false);
+    updateSaveForm();
+    if (wasPlaying) play();
+  }
+}
+
+/**
+ * The Dec 13 round's saving (Ian: "an overhaul of the entire saving functionality"): the storm layer's
+ * full legend, a tapped storm's numbers and their time series over the map, beside it or as a file of
+ * their own, the radar sites' key, and the loop named for what it is.
+ */
+async function runSaveNext() {
+  const kind = windowMode() ? "image" : saveKind();
+  let fmt = saveFmt();
+  const so = stormSaveOptions();
+  const po = pointSaveOptions();                 // a pinned point's numbers (Dec 13: on every save, picked)
+  const withPoint = !!po;
+  clearSaveResult();
+  const wasPlaying = state.playing;
+  if (wasPlaying) pause();
+  const before = { idx: state.idx, follow: state.follow };
+  const frames = kind === "image" ? [current()!] : state.loop.slice();
+  saveStop = false;
+  lockUi(true);
+  let writer: LoopWriter | null = null, writer2: LoopWriter | null = null;
+  let unwiden: (() => Promise<void>) | null = null;
+  try {
+    setSaveStatus("Getting ready…");
+    await loadFonts();
+    const src = map.getCanvas();
+    const css0 = { w: map.getContainer().clientWidth, h: map.getContainer().clientHeight };
+    const dpr = src.width / css0.w;
+    if ((so ?? po)?.place === "beside") unwiden = await widenMap(extensionFor(css0));
+    const css = { w: map.getContainer().clientWidth, h: map.getContainer().clientHeight };
+    const ext = Math.max(0, css.w - css0.w);
+    const snap0 = so ? storms!.snapshot() : null;
+    // the storm's part is the same size on every frame: whether it has charts and which precipitation types
+    const base: StormSave | null = so && snap0 ? {
+      ...so, charts: so.charts && !!snap0.series && snap0.series.t.length > 1,
+      span: [frames[0].t, frames[frames.length - 1].t], snap: snap0,
+    } : null;
+    if (base) base.classes = ptPresent(base).map((p) => p.k);
+    const make = (cap: number, gif: boolean): { p: Plan; c: HTMLCanvasElement } => {
+      const p = plan(dpr, css, cap, ext);
+      const c = document.createElement("canvas");
+      c.width = p.w; c.height = p.h;
+      c.getContext("2d", { willReadFrequently: gif });     // the first call sets this
+      return { p, c };
+    };
+    let { p, c: out } = make(kind === "image" ? PNG_CAP : fmt === "gif" ? GIF_CAP : VIDEO_CAP, kind === "loop" && fmt === "gif");
+    if (kind === "loop") {
+      if (fmt === "video") writer = await videoWriter(out);
+      if (!writer) {
+        if (fmt === "video") setSaveStatus("This browser can't make video, so a GIF instead…");
+        fmt = "gif";
+        ({ p, c: out } = make(GIF_CAP, true));
+        writer = await gifWriter(out);
+      }
+    }
+    // Ian (Dec 13, for phones): the storm's numbers as a file of their own, in step with the map's
+    let page: HTMLCanvasElement | null = null, pageU = 2;
+    const pageSub = base?.place === "own" ? { storm: base } : po?.place === "own" ? { point: po } : null;
+    if (pageSub) {
+      const gif = kind === "loop" && fmt === "gif";
+      const scene0 = exportScene(frames[0].t, po ? await exportPoint(frames[0].t) : null);
+      const pg = pagePlan(pageSub, scene0, kind === "image" ? PNG_CAP : gif ? GIF_CAP : VIDEO_CAP, gif);
+      page = document.createElement("canvas");
+      page.width = pg.w; page.height = pg.h;
+      pageU = pg.u;
+      page.getContext("2d", { willReadFrequently: gif });
+      if (kind === "loop") writer2 = (gif ? null : await videoWriter(page)) ?? await gifWriter(page);
+    }
+    for (let i = 0; i < frames.length; i++) {
+      if (saveStop) throw new Stopped();
+      const f = frames[i];
+      if (kind === "loop") {
+        state.idx = i;
+        updateTimeUi();
+        setSaveStatus(`Frame ${i + 1} of ${frames.length}…`);
+      }
+      await present(f, 0, kind === "image" ? stormMode() : "play");
+      await settle();
+      await whenVisible();
+      await grabInto(out, i === 0, p.map);
+      const scene = exportScene(f.t, withPoint ? await exportPoint(f.t) : null);
+      const save = base ? { ...base, snap: storms!.snapshot() } : null;
+      compose(out, p, scene, saveExtras(save, po));
+      if (page && save) composePage(page, pageU, scene, { storm: save });
+      else if (page && po) composePage(page, pageU, scene, { point: po });
+      const ms = SPEEDS[state.speed] * (i === frames.length - 1 ? 3 : 1);
+      if (writer) await writer.add(ms);
+      if (writer2) await writer2.add(ms);
+    }
+    if (saveStop) throw new Stopped();
+    setSaveStatus("Finishing…");
+    const png = (c: HTMLCanvasElement) => new Promise<Blob>((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error("the PNG couldn't be made"))), "image/png"));
+    const blob = writer ? await writer.finish() : await png(out);
+    const blob2 = page ? (writer2 ? await writer2.finish() : await png(page)) : null;
+    const slug = state.layer.replace(/_/g, "-");
+    const when = frames.length > 1 ? `${fileStamp(frames[0].t)}_to_${fileStamp(frames[frames.length - 1].t)}` : fileStamp(frames[0].t);
+    const files = [{ blob, name: `precip-science_${slug}_${when}.${writer ? writer.ext : "png"}` }];
+    if (blob2) files.push({ blob: blob2, name: `precip-science_${base ? `storm-${base.snap!.fam}` : "point"}_numbers_${when}.${writer2 ? writer2.ext : "png"}` });
+    showSaveFiles(files);
+  } catch (err) {
+    await writer?.cancel();
+    await writer2?.cancel();
+    setSaveStatus(err instanceof Stopped ? "Stopped." : `Couldn't save: ${(err as Error).message}.`);
+    if (!(err instanceof Stopped)) console.warn(err);
+  } finally {
+    if (unwiden) await unwiden();
     if (kind === "loop") {
       state.idx = Math.min(before.idx, state.loop.length - 1);
       state.follow = before.follow;
@@ -1434,6 +1767,7 @@ async function refreshIndex() {
  */
 async function stormSelected(sel: { fam: string; id: string } | null) {
   renderLegend();
+  if (!ui.saveForm.hidden && !saving) updateSaveForm();
   if (!sel) {
     if (!state.life) return;
     leaveLife();
@@ -1571,6 +1905,8 @@ async function start() {
       if (text) ui.loading.textContent = text;
     },
     onSelect: (sel) => stormSelected(sel),
+    next: nextOn,
+    onMode: () => { if (!ui.saveForm.hidden && !saving) updateSaveForm(); },
   });
   storms.trails = state.stormTrails;
   app.dataset.storms = String(isStorms(state.layer));
@@ -1679,14 +2015,24 @@ async function start() {
   ui.radars.addEventListener("change", () => radars!.set(ui.radars.checked));
   ui.saveOpen.addEventListener("click", () => openSave());
   ui.saveForm.addEventListener("submit", runSave);
-  ui.saveForm.addEventListener("change", (e) => { if ((e.target as HTMLInputElement).type === "radio") updateSaveForm(); });
+  try { ui.saveLegend.checked = localStorage.getItem("precip-map-save-legend") !== "off"; } catch { /* private mode */ }
+  ui.saveForm.addEventListener("change", (e) => {
+    const t = e.target as HTMLInputElement;
+    if (t === ui.saveLegend) try { localStorage.setItem("precip-map-save-legend", t.checked ? "on" : "off"); } catch { /* private mode */ }
+    if (t.name === "smode") { storms?.setStatsMode(t.value === "family" ? "family" : "line"); return; }   // as the panel's switch
+    if (t.closest("#map-save-storm")) rememberSaveStorm();
+    if (t.type === "radio" || t.closest("#map-save-storm")) updateSaveForm();
+  });
+  // phones: the storm panel steps aside while the save form is open (they'd overlap; the form has its switch)
+  new MutationObserver(() => { app.dataset.saveform = String(!ui.saveForm.hidden); })
+    .observe(ui.saveForm, { attributes: true, attributeFilter: ["hidden"] });
   ui.saveClose.addEventListener("click", () => {
     if (saving) { saveStop = true; setSaveStatus("Stopping…"); }
     else openSave();
   });
   ui.saveShare.addEventListener("click", async () => {
-    if (!saveBlobFile) return;
-    try { await navigator.share({ files: [saveBlobFile], title: "precip.science" }); } catch { /* cancelled */ }
+    if (!saveFiles.length) return;
+    try { await navigator.share({ files: saveFiles, title: "precip.science" }); } catch { /* cancelled */ }
   });
   // keep the form's numbers current while it's open
   const saveInfoChanged = () => { if (!ui.saveForm.hidden && !saving) updateSaveForm(); };

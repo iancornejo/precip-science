@@ -26,6 +26,15 @@ const REFRESH_MS = 5 * 60e3;          // the file changes every 10 min and is ca
 const STALE_MS = 40 * 60e3;           // older than this, the legend says the list is old
 const LEGEND_WORD: Record<SiteStatus, string> = { up: "up", late: "late", down: "down", unknown: "no report" };
 
+/** A site's mark as a small canvas (saved images' legend, Dec 13). */
+export function iconCanvas(s: SiteStatus, ratio = 2): HTMLCanvasElement {
+  const img = icon(s, ratio);
+  const cv = document.createElement("canvas");
+  cv.width = img.width; cv.height = img.height;
+  cv.getContext("2d")!.putImageData(img, 0, 0);
+  return cv;
+}
+
 /** Map icons, drawn at twice their size for sharp edges, each with a paper casing over echo. */
 function icon(s: SiteStatus, ratio = 2): ImageData {
   const css = 16;
@@ -261,6 +270,14 @@ export class RadarSites {
 
   private hasCanada(): boolean {
     return !!this.doc?.sites.some((s) => networkOf(s) === "ECCC");
+  }
+
+  /** For saved images (Dec 13): the sites' counts by status while the layer is on, as the legend shows them. */
+  saveKey(): { counts: { s: SiteStatus; n: number; word: string }[]; who: string } | null {
+    if (!this.on || !this.doc) return null;
+    const counts = STATUSES.map((s) => ({ s, n: this.doc!.counts?.[s] ?? this.doc!.sites.filter((x) => x.status === s).length, word: LEGEND_WORD[s] }))
+      .filter(({ s, n }) => n > 0 || s !== "unknown");
+    return { counts, who: `Status: ${this.hasCanada() ? "NWS and ECCC" : "NWS"}, ${localClock(Date.parse(this.doc.updated))}` };
   }
 
   /** For saved images: credit phrases while the layer is on. ECCC's licence asks that its data be

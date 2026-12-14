@@ -36,6 +36,11 @@ export const HALO_STOPS: [number, number][] = [[0, 0.9], [180, 0.6]];
 export const TRACK_STEP_MIN = 15;
 /** A tapped storm's hour marks fade out as the storm comes within this many minutes of them. */
 export const MARK_FADE_MIN: [number, number] = [10, 30];
+/**
+ * Ian (Dec 13): a merger or split shows only once it has happened (the ones still ahead cluttered the
+ * view), and pops up for this many minutes of storm time, larger, red and named, then stays as a diamond.
+ */
+export const POP_MIN = 10;
 
 export const OUTLINE = "#2E241D";       // umber, the site's ink
 export const CASING = "#F3ECDE";        // paper, under every line so it reads over the echo

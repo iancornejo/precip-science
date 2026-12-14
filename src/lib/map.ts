@@ -23,6 +23,9 @@ const MapSettings = z.object({
   stale_after_minutes: z.number().positive().default(12),
   // S12: the storm layer. "preview" shows it only with ?storms in the map's address.
   storms: z.enum(["off", "preview", "on"]).default("off"),
+  // The next round of map changes (since Dec 13: saving's overhaul and the storm panel's splits switch,
+  // mergers popping up and precipitation type). "preview" shows it only with ?next in the map's address.
+  next: z.enum(["off", "preview", "on"]).default("off"),
 });
 export type MapSettingsT = z.infer<typeof MapSettings>;
 

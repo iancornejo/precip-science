@@ -16,6 +16,7 @@ const config = {
   windows: MAP.windows.map((w) => ({ hours: w.hours, step: w.step_minutes })),
   staleMin: MAP.stale_after_minutes,
   storms: MAP.storms,
+  next: MAP.next,
 };
 // page: where each group's (i) leads (wishlist item 1, Nov 30); the legend title has one for the layer on screen.
 // Each layer shows its shorthand (layers.ts) beside its name; phones show the shorthand alone.
@@ -139,17 +140,48 @@ const icon = {
               <label><input type="radio" name="format" value="gif" /><span>GIF</span></label>
             </div>
           </div>
+          <!-- the Dec 13 round: the color bar is optional (its credits then go in the corner) -->
+          <label id="map-save-legend-row" class="map-choice map-save-point" hidden><input id="map-save-legend" type="checkbox" checked /><span>Color bar</span></label>
           <label class="map-choice map-save-point"><input id="map-save-point" type="checkbox" /><span>Add the pinned point’s values<span id="map-save-pinhint" class="muted"> (pin one on the map first)</span></span></label>
+          <!-- the Dec 13 round (map.yaml's next): a tapped storm's numbers in the image; main.ts fills the chips -->
+          <fieldset id="map-save-storm" class="map-save-storm" hidden>
+            <legend class="map-save-sub">Add numbers <span class="muted">of</span> <span id="map-save-storm-name"></span></legend>
+            <div class="map-row map-save-row">
+              <span id="map-save-mode-h" class="map-save-label">Numbers of</span>
+              <div id="map-save-mode" class="map-seg" role="radiogroup" aria-labelledby="map-save-mode-h">
+                <label><input type="radio" name="smode" value="line" checked /><span>Its own line</span></label>
+                <label><input type="radio" name="smode" value="family" /><span>Whole family</span></label>
+              </div>
+            </div>
+            <div id="map-save-stats" class="map-save-stats" role="group" aria-label="Numbers to include"></div>
+            <div class="map-row map-save-row">
+              <label class="map-choice"><input id="map-save-charts" type="checkbox" checked /><span>With their time series</span></label>
+            </div>
+            <div class="map-row map-save-row">
+              <span id="map-save-place-h" class="map-save-label">Put them</span>
+              <div id="map-save-place" class="map-seg" role="radiogroup" aria-labelledby="map-save-place-h">
+                <label><input type="radio" name="place" value="beside" checked /><span>Beside the map</span></label>
+                <label><input type="radio" name="place" value="over" /><span>On it</span></label>
+                <label><input type="radio" name="place" value="own" /><span>Own file</span></label>
+              </div>
+            </div>
+          </fieldset>
           <p id="map-save-info" class="map-save-info"></p>
           <div class="map-row map-save-row">
             <button id="map-save-go" type="submit" class="map-btn map-btn-primary map-btn-text">Make PNG</button>
             <button id="map-save-close" type="button" class="map-btn map-btn-text">Close</button>
             <span id="map-save-status" class="map-save-status" role="status"></span>
           </div>
-          <div id="map-save-result" class="map-row map-save-row" hidden>
-            <a id="map-save-download" class="map-btn map-btn-text" href="#" download>Download</a>
-            <button id="map-save-share" type="button" class="map-btn map-btn-text" hidden>Share</button>
-            <span id="map-save-file" class="map-save-file"></span>
+          <div id="map-save-result" class="map-save-result" hidden>
+            <div class="map-row map-save-row">
+              <a id="map-save-download" class="map-btn map-btn-text" href="#" download>Download</a>
+              <button id="map-save-share" type="button" class="map-btn map-btn-text" hidden>Share</button>
+              <span id="map-save-file" class="map-save-file"></span>
+            </div>
+            <div id="map-save-row2" class="map-row map-save-row" hidden>
+              <a id="map-save-download2" class="map-btn map-btn-text" href="#" download>Download its numbers</a>
+              <span id="map-save-file2" class="map-save-file"></span>
+            </div>
           </div>
         </form>
         <form id="map-goto" class="map-goto" hidden>

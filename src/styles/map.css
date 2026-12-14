@@ -273,8 +273,31 @@ kbd {
 .map-save .map-choice:has(input:disabled) { cursor: default; color: var(--color-text-muted); }
 .map-save-info, .map-save-status, .map-save-file { color: var(--color-text-muted); font-size: 0.8125rem; }
 .map-save-file { overflow-wrap: anywhere; }
+/* the Dec 13 round: a tapped storm's numbers in the saved image, and a second file */
+.map-save-storm { display: grid; gap: 6px; margin: 0; padding: 8px 0 0; border: 0; border-top: var(--rule); min-width: 0; }
+.map-save-storm[hidden] { display: none; }
+.map-save-sub { padding: 0; margin-bottom: 2px; font-weight: var(--weight-semibold); }
+.map-save-sub .muted { font-weight: var(--weight-regular); }
+.map-save-stats { display: flex; flex-wrap: wrap; gap: 6px; }
+.map-chip { position: relative; display: inline-flex; }
+.map-chip input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.map-chip span {
+  display: inline-flex; align-items: center; height: 30px; padding: 0 10px;
+  border: 1px solid var(--color-rule-strong); background: var(--paper-light); font-size: 0.8125rem;
+}
+.map-chip input:checked + span { background: var(--umber); color: var(--paper); border-color: var(--umber); }
+.map-chip input:focus-visible + span { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.map-chip input:disabled + span { opacity: 0.6; cursor: default; }
+.map-save-label { color: var(--color-text-muted); font-size: 0.8125rem; }
+.map-save-result { display: grid; gap: 6px; }
+.map-save-result[hidden] { display: none; }
+/* the storm panel's "Include splits" (Dec 13) */
+.map-storm-splits { display: inline-flex; align-items: center; gap: 8px; margin: -4px 0 8px; font-size: 0.8125rem; cursor: pointer; }
+.map-storm-splits input { margin: 0; accent-color: var(--glass-blue); width: 15px; height: 15px; }
+.map-storm-panel[data-folded="true"] .map-storm-splits { display: none; }
 a.map-btn { text-decoration: none; }
 .mapapp[data-saving="true"] .mapapp-map { cursor: progress; }
+.mapapp[data-saving="true"] { overflow: hidden; }       /* Dec 13: "beside" widens the map past the screen while it's saved */
 .map-goto { display: grid; gap: 6px; padding-bottom: 10px; margin-bottom: 10px; border-bottom: var(--rule); font-size: 0.875rem; }
 .map-goto input {
   height: 36px; padding: 0 8px; border: 1px solid var(--color-rule-strong); background: var(--paper-light);
@@ -453,6 +476,7 @@ a.map-btn { text-decoration: none; }
   .mapapp:has(.map-opts[data-open="true"]) .map-top { z-index: 4; }   /* above the storm panel */
   .map-layers { overflow-y: hidden; }
   .map-storm-panel { max-height: 40%; }
+  .mapapp[data-saveform="true"] .map-storm-panel { display: none; }   /* Dec 13: the save form has the panel's switch */
   .map-storm-name { font-size: 0.875rem; }
   .map-stat { font-size: 0.75rem; gap: 10px; padding: 4px 0; }
 }
